@@ -32,5 +32,10 @@ https://werkzeuge-schule.github.io/msd-zeit/ (Zweig `main`, Ordner `/`).
   die Liste `DATEIEN` in `sw.js` aufnehmen.
 - Datenformat: Ein Eintrag hat `taetigkeiten` (Liste); ältere Einträge mit
   `taetigkeit` (Text) müssen weiter gelesen werden.
+- Tätigkeiten haben ein Feld `bereich` (fehlt es: nach Name, sonst „Sonstiges“).
+  Vorlagen liegen in `einstellungen.vorlagen`; es wird nie automatisch etwas
+  eingetragen, nur vorgeschlagen.
 - Tests: `node tests/test.js` (Playwright, ohne weitere Pakete; optional
   `TEST_BILDER=<Ordner>` für Bildschirmfotos).
+- Reicht der Arbeitsspeicher für die ganze Testreihe nicht, Tests einzeln laufen
+  lassen: `node tests/test.js "<Teil des Testnamens>"`.

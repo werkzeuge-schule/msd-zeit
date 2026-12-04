@@ -39,6 +39,12 @@ Kurzanleitung: https://werkzeuge-schule.github.io/msd-zeit/anleitung.html
 
 ## Zeit erfassen
 
+Unter „Erfassen“ wählst du zuerst **Stoppuhr** oder **Nachtragen**; „← Zurück“
+führt wieder zur Auswahl. Läuft die Stoppuhr, öffnet „Erfassen“ gleich die Stoppuhr.
+Die Tätigkeiten stehen nach Bereichen geordnet (Mit Schüler:in, Gespräche und
+Beratung, Vorbereitung und Material, Organisation, Sonstiges), darin alphabetisch.
+Den Bereich einer Tätigkeit änderst du in den Einstellungen mit „Ändern“.
+
 ### Stoppuhr
 1. Schule wählen und eine oder mehrere Tätigkeiten antippen (angetippte sind dunkel
    mit Häkchen), dann **Start** tippen.
@@ -64,7 +70,19 @@ angelegten Eintrag (Datum: heute). Unter „+ Eigene Tätigkeit …“ legst du 
 Tätigkeiten an; sie bleiben dauerhaft in der Liste.
 
 Jeder Eintrag lässt sich später antippen, **bearbeiten** oder **löschen** –
-in der Liste „Heute“ oder in der Wochenansicht.
+in der Liste „Heute“ oder in der Wochenansicht. Vor dem Löschen fragt die App nach.
+In der Wochenansicht öffnet ein Tipp auf einen leeren Tag „Nachtragen“ mit diesem Datum.
+
+### Vorlagen für regelmäßige Tätigkeiten
+In den Einstellungen unter **Vorlagen** (oder beim Bearbeiten eines Eintrags mit
+**Als Vorlage speichern**) legst du Vorlagen an: Name, Schule, Tätigkeiten, auf
+Wunsch Uhrzeit und Wochentag. Über Stoppuhr und Nachtragen füllt ein Tipp auf die
+Vorlage das Formular aus. Hat die Vorlage einen Wochentag, erscheint an diesem Tag
+(ab der Woche, in der sie angelegt wurde) unter „Heute“ und in der Woche ein
+**Vorschlag**: **Übernehmen** legt den Eintrag an, **Ausgefallen** blendet ihn aus.
+Es wird nie automatisch etwas eingetragen. In Wochen mit Soll 0 (z. B. Ferien)
+erscheinen keine Vorschläge. Vorlagen gehören zu den Einstellungen und werden mit
+der Übertragungsdatei übertragen.
 
 ## Woche und Übersicht
 - **Woche:** Kalenderwoche nach ISO (Montag bis Sonntag) mit Arbeitszeit-Blöcken,
@@ -155,6 +173,11 @@ PDF um.
 Seit Version 1.1 kann ein Eintrag mehrere Tätigkeiten haben (Feld `taetigkeiten`,
 eine Liste). Ältere Einträge mit nur einer Tätigkeit (Feld `taetigkeit`) werden
 automatisch übernommen, auch beim Einlesen älterer Übertragungsdateien.
+
+Seit Version 1.4 haben Tätigkeiten ein Feld `bereich`; fehlt es, ergibt sich der
+Bereich aus dem Namen (`BEREICH_VON_NAME` in `js/app.js`), sonst „Sonstiges“.
+Vorlagen liegen in den Einstellungen (`einstellungen.vorlagen`); Einträge aus einer
+Vorlage tragen deren `vorlage`-Kennung.
 
 ## Dateien
 | Datei | Inhalt |
