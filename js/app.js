@@ -311,7 +311,7 @@
     }
     const chip = (n) => '<label class="chip"><input type="checkbox" value="' + esc(n) + '"' +
       (gewaehlt.includes(n) ? ' checked' : '') + '><span><span class="chip-text">' +
-      esc(n).replace(/\//g, '/<wbr>') + '</span></span></label>';
+      esc(n).replace(/\//g, '/<wbr>').replace(/\b([A-ZÄÖÜ])-/g, '$1\u2011') + '</span></span></label>';
     box.innerHTML = BEREICHE.map(([id, titel]) => {
       const namen = liste.filter((x) => x.bereich === id).map((x) => x.name).sort(abc);
       if (!namen.length) return '';

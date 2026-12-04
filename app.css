@@ -276,24 +276,33 @@ label.knopf { display: flex; margin-bottom: 0; font-weight: 600; }
 fieldset.feld { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
 fieldset.feld legend { font-weight: 600; font-size: 16px; padding: 0; margin-bottom: 6px; }
 .chips { display: block; }
-.chip-gruppe { margin-bottom: 12px; }
-.chip-titel { margin: 0 0 6px; font-size: 16px; font-weight: 600; color: var(--leise); }
+.chip-gruppe { margin-bottom: 14px; }
+.chip-titel {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 8px;
+  font-size: 16px; font-weight: 600; color: var(--leise);
+}
+.chip-titel::after { content: ""; flex: 1; height: 1px; background: #d6dfdd; }
 /* feste Spalten: beim Antippen verschiebt sich nichts */
 .chip-raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 @media (min-width: 700px) { .chip-raster { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .chip { position: relative; display: block; margin: 0; font-weight: 500; }
 .chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .chip > span {
-  display: flex; align-items: center; box-sizing: border-box; width: 100%; height: 100%;
-  min-height: 48px; padding: 8px 12px; line-height: 1.25;
-  border: 2px solid #8e9c9a; border-radius: 10px; background: #fff; color: var(--text);
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  box-sizing: border-box; width: 100%; height: 100%; min-height: 52px; padding: 8px 10px; line-height: 1.25;
+  border: 1px solid #7d8e8c; border-radius: 12px; background: #f6f9f8; color: var(--text);
+  box-shadow: 0 1px 2px rgba(20, 35, 38, 0.06);
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
 }
-/* angetippt: ganz farbig; Rahmenbreite und Schrift bleiben gleich, damit sich nichts verschiebt */
-.chip input:checked + span { background: var(--primaer); border-color: var(--primaer-dunkel); color: #fff; }
+/* angetippt: ganz farbig; Rahmen und Schrift bleiben gleich groß, damit sich nichts verschiebt */
+.chip input:checked + span {
+  background: var(--primaer); border-color: var(--primaer); color: #fff;
+  box-shadow: 0 2px 6px rgba(31, 106, 112, 0.35);
+}
 .chip:hover input:not(:checked) + span { background: var(--primaer-hell); }
 .chip input:focus-visible + span { outline: 3px solid #f0a92e; outline-offset: 2px; }
 .chip-neu {
-  min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1px dashed #6f8a87;
+  min-height: 48px; padding: 8px 14px; border-radius: 12px; border: 1px dashed #6f8a87;
   background: transparent; color: var(--primaer-dunkel); font: inherit; font-weight: 600; cursor: pointer;
 }
 
@@ -331,4 +340,4 @@ fieldset.feld legend { font-weight: 600; font-size: 16px; padding: 0; margin-bot
 .vs-text { flex: 1 1 160px; font-weight: 600; }
 .vs-text small { display: block; font-weight: 500; color: var(--leise); font-size: 16px; }
 .vs-knoepfe { display: flex; gap: 6px; }
-.chip-text { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+.chip-text { min-width: 0; overflow-wrap: break-word; hyphens: manual; }
