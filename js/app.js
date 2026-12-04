@@ -9,14 +9,20 @@
   const S = window.MSDSpeicher;
 
   /** Muss zur Konstante VERSION in sw.js passen. */
-  const APP_VERSION = '1.2.0';
+  const APP_VERSION = '1.3.0';
   const DATEI_FORMAT = 'msd-zeit-uebertragung';
 
   const STANDARD_TAETIGKEITEN = [
-    'EF (Einzelförderung)', 'Elterngespräch', 'Beratung Lehrkraft', 'Anleitung Schulbegleitung',
+    'Einzelförderung', 'Elterngespräch', 'Beratung Lehrkraft', 'Anleitung Schulbegleitung',
     'Diagnostik', 'Hospitation', 'Gespräch Schulleitung', 'Telefonat', 'Dienstliche E-Mails',
     'Bericht/Gutachten', 'Teamsitzung/Konferenz', 'Vor- und Nachbereitung', 'Fahrt', 'Ablage',
   ];
+  /**
+   * Umbenannte Standard-Tätigkeiten (alt → neu). Wird bei jedem Laden angewendet,
+   * auch auf bestehende Einträge und eingelesene ältere Übertragungsdateien.
+   * Das Änderungsdatum bleibt gleich, weil sich inhaltlich nichts ändert.
+   */
+  const UMBENENNUNGEN = { 'EF (Einzelförderung)': 'Einzelförderung' };
   const GRUENDE = ['Ferien', 'krank', 'Feiertag', 'Fortbildung', 'Sonstiges'];
   const NEU = '__neu__';
   const ERINNERUNG_TAGE = 14;
@@ -151,7 +157,39 @@
     if (zustand.uhr) zustand.uhr.taetigkeiten = R.taetigkeitenVon(zustand.uhr);
     zustand.geraet = geraet || { ersterStart: zeitstempel() };
     if (!geraet) aenderungen.push({ bereich: 'werte', schluessel: 'geraet', daten: zustand.geraet });
+    umbenennen(aenderungen);
     if (aenderungen.length) await S.schreiben(aenderungen);
+  }
+
+  /** Wendet UMBENENNUNGEN auf Tätigkeitsliste, Einträge und Stoppuhr an. */
+  function umbenennen(aenderungen) {
+    const neuName = (n) => (Object.prototype.hasOwnProperty.call(UMBENENNUNGEN, n) ? UMBENENNUNGEN[n] : n);
+    for (const t of zustand.taetigkeiten) {
+      if (t.geloescht || neuName(t.name) === t.name) continue;
+      const ziel = neuName(t.name);
+      const doppelt = zustand.taetigkeiten.some((x) => x !== t && !x.geloescht && x.name === ziel);
+      if (doppelt) {
+        if (t.ausgeblendet) continue;
+        t.ausgeblendet = true; // neuer Name gibt es schon: alten nur ausblenden
+      } else {
+        t.name = ziel;
+      }
+      aenderungen.push({ bereich: 'taetigkeiten', daten: t });
+    }
+    const mitNeuenNamen = (x) => {
+      const alt = R.taetigkeitenVon(x);
+      const neu = [...new Set(alt.map(neuName))];
+      if (neu.length === alt.length && neu.every((n, i) => n === alt[i])) return false; // nichts umzubenennen
+      x.taetigkeiten = neu;
+      x.taetigkeit = neu.join(', ');
+      return true;
+    };
+    for (const e of zustand.eintraege) {
+      if (mitNeuenNamen(e)) aenderungen.push({ bereich: 'eintraege', daten: e });
+    }
+    if (zustand.uhr && mitNeuenNamen(zustand.uhr)) {
+      aenderungen.push({ bereich: 'werte', schluessel: 'stoppuhr', daten: zustand.uhr });
+    }
   }
 
   async function speichere(aenderungen) {

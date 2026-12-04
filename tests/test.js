@@ -247,10 +247,57 @@ const FAELLE = {
     await ctx.close();
   },
 
+  async 'Umbenennung „EF (Einzelförderung)“ → „Einzelförderung“ bei bestehenden Daten'(g) {
+    const { ctx, page } = await neueSeite(g, '2026-03-02T15:00:00+01:00');
+    // Stand von Version 1.2: alter Name in Liste, Einträgen, Stoppuhr
+    await page.evaluate(() => {
+      const ts = '2026-03-01T07:00:00.000Z';
+      return window.MSDSpeicher.schreiben([
+        { bereich: 'taetigkeiten', daten: { id: 'std-01', name: 'EF (Einzelförderung)', reihenfolge: 0, ausgeblendet: false, geaendertAm: '' } },
+        { bereich: 'eintraege', daten: { id: 'alt-ef', datum: '2026-03-02', von: '08:00', bis: '09:00', dauer: 60, pausenMinuten: 0,
+          quelle: 'nachgetragen', schule: '', taetigkeiten: ['EF (Einzelförderung)', 'Diagnostik'], taetigkeit: 'EF (Einzelförderung), Diagnostik',
+          ustd: 1, notiz: '', erstelltAm: ts, geaendertAm: ts, geloescht: false } },
+        { bereich: 'eintraege', daten: { id: 'alt-v1', datum: '2026-03-02', von: '09:00', bis: '10:00', dauer: 60, pausenMinuten: 0,
+          quelle: 'nachgetragen', schule: '', taetigkeit: 'EF (Einzelförderung)', ustd: null, notiz: '', erstelltAm: ts, geaendertAm: ts, geloescht: false } },
+        { bereich: 'werte', schluessel: 'stoppuhr', daten: { schule: '', taetigkeiten: ['EF (Einzelförderung)'], taetigkeit: 'EF (Einzelförderung)',
+          start: Date.now() - 600000, pausen: [], bestaetigtAm: 0 } },
+      ]);
+    });
+    await page.reload();
+    await page.waitForSelector('#uhr-ende', { state: 'visible' });
+    assert.strictEqual(await page.textContent('#uhr-anz-taet'), 'Einzelförderung');
+    const z = await zustand(page);
+    assert.strictEqual(z.taetigkeiten.find((t) => t.id === 'std-01').name, 'Einzelförderung');
+    assert.deepStrictEqual(z.eintraege.find((e) => e.id === 'alt-ef').taetigkeiten, ['Einzelförderung', 'Diagnostik']);
+    assert.strictEqual(z.eintraege.find((e) => e.id === 'alt-ef').geaendertAm, '2026-03-01T07:00:00.000Z', 'Änderungsdatum bleibt');
+    assert.strictEqual(z.eintraege.find((e) => e.id === 'alt-v1').taetigkeit, 'Einzelförderung');
+    assert.ok(!(await page.textContent('body')).includes('EF (Einzelförderung)'), 'alter Name nirgends sichtbar');
+    // dauerhaft gespeichert: nach erneutem Laden immer noch umbenannt
+    await page.reload();
+    await page.waitForSelector('#uhr-ende', { state: 'visible' });
+    const gespeichert = await page.evaluate(() => window.MSDSpeicher.alle('eintraege'));
+    assert.ok(gespeichert.every((e) => !JSON.stringify(e).includes('EF (')), 'in der Datenbank umbenannt');
+    // ältere Übertragungsdatei mit altem Namen einlesen
+    const datei = path.join(os.tmpdir(), 'msd-alt-ef-' + g.name + '.json');
+    fs.writeFileSync(datei, JSON.stringify({ format: 'msd-zeit-uebertragung', formatVersion: 1, eintraege: [
+      { id: 'import-ef', datum: '2026-03-02', von: '10:00', bis: '11:00', dauer: 60, pausenMinuten: 0, quelle: 'nachgetragen', schule: '',
+        taetigkeit: 'EF (Einzelförderung)', ustd: null, notiz: '', erstelltAm: '2026-03-02T09:00:00.000Z', geaendertAm: '2026-03-02T09:00:00.000Z', geloescht: false }],
+      ausnahmen: [], taetigkeiten: [{ id: 'std-01', name: 'EF (Einzelförderung)', reihenfolge: 0, ausgeblendet: false, geaendertAm: '' }] }));
+    await page.goto(URL_APP + '#einstellungen');
+    await page.setInputFiles('#si-datei', datei);
+    await dialogText(page);
+    await page.click('#ein-ok');
+    await page.waitForSelector('#toast >> text=Übernommen');
+    const z2 = await zustand(page);
+    assert.strictEqual(z2.eintraege.find((e) => e.id === 'import-ef').taetigkeit, 'Einzelförderung');
+    assert.strictEqual(z2.taetigkeiten.filter((t) => /Einzelförderung/.test(t.name) && !t.ausgeblendet).length, 1, 'nicht doppelt');
+    await ctx.close();
+  },
+
   async 'Stoppuhr: Start → Ende, Pause wird abgezogen'(g) {
     const { ctx, page } = await neueSeite(g, '2026-03-03T08:00:00+01:00');
     await schuleAnlegen(page);
-    await uhrStarten(page, 'EF (Einzelförderung)');
+    await uhrStarten(page, 'Einzelförderung');
     await vorspulen(page, 30);
     await page.click('#uhr-pause');
     await page.waitForSelector('#uhr-pause:has-text("Weiter")');
@@ -278,7 +325,7 @@ const FAELLE = {
   async 'Stoppuhr: Wechseln ergibt zwei lückenlose Einträge'(g) {
     const { ctx, page } = await neueSeite(g, '2026-03-03T10:00:00+01:00');
     await schuleAnlegen(page);
-    await uhrStarten(page, 'EF (Einzelförderung)');
+    await uhrStarten(page, 'Einzelförderung');
     await vorspulen(page, 60);
     await page.click('#uhr-wechseln');
     await page.waitForSelector('#dialog[open]');
@@ -292,7 +339,7 @@ const FAELLE = {
     const liste = await aktiveEintraege(page);
     assert.strictEqual(liste.length, 2);
     assert.deepStrictEqual(liste.map((e) => [e.taetigkeit, e.von, e.bis, e.dauer]), [
-      ['EF (Einzelförderung)', '10:00', '11:00', 60],
+      ['Einzelförderung', '10:00', '11:00', 60],
       ['Diagnostik', '11:00', '11:30', 30],
     ]);
     // In der Woche als ein Block
@@ -356,7 +403,7 @@ const FAELLE = {
     const { ctx, page } = await neueSeite(g, '2026-03-06T12:00:00+01:00');
     await schuleAnlegen(page);
     await einstellungen(page, { soll: '40', uebertrag: '2,5', art: 'plus', stichtag: '2026-03-02', beginn: '2025-08-01', ende: '2026-07-31' });
-    await nachtragen(page, { taet: 'EF (Einzelförderung)', datum: '2026-03-02', von: '08:00', bis: '12:15', ustd: 1 });
+    await nachtragen(page, { taet: 'Einzelförderung', datum: '2026-03-02', von: '08:00', bis: '12:15', ustd: 1 });
     await nachtragen(page, { taet: 'Telefonat', datum: '2026-03-02', von: '12:15', bis: '13:00' });
     await nachtragen(page, { taet: 'Bericht/Gutachten', datum: '2026-03-02', dauerH: '1,5' });
     await nachtragen(page, { taet: 'Fahrt', datum: '2026-02-27', von: '08:00', bis: '09:00' }); // vor dem Stichtag
@@ -501,7 +548,7 @@ const FAELLE = {
     await page.fill('#es-ur', '24');
     await einstellungen(page, { soll: '40', uebertrag: '2,5', art: 'plus', stichtag: '2026-03-02', beginn: '2025-08-01', ende: '2026-07-31' });
     // KW 10: nachgetragen (von–bis und reine Dauer), zwei Schulen
-    await nachtragen(page, { taet: 'EF (Einzelförderung)', datum: '2026-03-02', von: '08:00', bis: '12:15', ustd: 1, notiz: 'A. B.' });
+    await nachtragen(page, { taet: 'Einzelförderung', datum: '2026-03-02', von: '08:00', bis: '12:15', ustd: 1, notiz: 'A. B.' });
     await nachtragen(page, { taet: 'Telefonat', datum: '2026-03-02', von: '12:15', bis: '13:00' });
     await nachtragen(page, { taet: 'Bericht/Gutachten', datum: '2026-03-02', dauerH: '1', dauerMin: '30' });
     await nachtragen(page, { taet: ['Diagnostik', 'Hospitation'], datum: '2026-03-03', von: '09:00', bis: '11:00', schule: 'MS Beispielhausen' });
@@ -516,7 +563,7 @@ const FAELLE = {
     await textIst(page, '#w-soll', '0,00 h');
     // KW 12: reine Dauer am Montag, Stoppuhr am Freitag mit Wechsel
     await nachtragen(page, { taet: 'Dienstliche E-Mails', datum: '2026-03-16', dauerH: '2' });
-    await uhrStarten(page, 'EF (Einzelförderung)');
+    await uhrStarten(page, 'Einzelförderung');
     await vorspulen(page, 60);
     await page.click('#uhr-wechseln');
     await waehleTaet(page, '#ws-taet', 'Beratung Lehrkraft');
@@ -557,7 +604,7 @@ const FAELLE = {
     const ein = XLSX.utils.sheet_to_json(wb.Sheets['Einträge'], { header: 1 });
     assert.deepStrictEqual(ein[0], ['Datum', 'KW', 'Wochentag', 'von', 'bis', 'Stunden', 'Pause (min)', 'Schule', 'Tätigkeit', 'Std.', 'Notiz']);
     assert.strictEqual(ein.length, 8, '7 Einträge + Kopfzeile');
-    const ef = ein.find((r) => r[8] === 'EF (Einzelförderung)' && r[3] === '08.00');
+    const ef = ein.find((r) => r[8] === 'Einzelförderung' && r[3] === '08.00');
     assert.strictEqual(typeof ef[0], 'number', 'Datum als echte Zahl');
     assert.strictEqual(wb.Sheets['Einträge'].A2.z, 'dd.mm.yyyy');
     assert.strictEqual(ef[5], 4.25, 'Stunden als echte Zahl');
@@ -588,7 +635,7 @@ const FAELLE = {
     for (const erwartet of [
       'MSD-Einsatz im Schuljahr 2025/26', 'Erika Mustermann, Sonderschullehrerin', '(24 UR-Stunden = 40 Zeitstunden pro Woche)',
       'Zeitraum: 02.03.2026 bis 20.03.2026', 'KW 10 vom 02.03. bis 06.03.2026', 'Stunden: 6,50 h', '08.00–13.00 Uhr', '+ 1,50 h',
-      'EF (Einzelförderung) (1. Std.) · GS Musterstadt – A. B.', 'Hospitation · MS Beispielhausen',
+      'Einzelförderung (1. Std.) · GS Musterstadt – A. B.', 'Hospitation · MS Beispielhausen',
       'Wochenarbeitszeit in Zeitstunden: 8,50 h (−31,50 h diese Woche; Saldo gesamt −29,00 h)',
       'KW 11 vom 09.03. bis 13.03.2026', 'Sollzeit in dieser Woche 0,00 h: Ferien',
       'KW 12 vom 16.03. bis 20.03.2026', '08.00–10.00 Uhr', '+ 2,00 h', 'Summe des Zeitraums', '12,50 h', '80,00 h', '−67,50 h', '−65,00 h']) {
