@@ -4,7 +4,7 @@
  * WICHTIG: Bei jeder Änderung an einer Datei VERSION erhöhen
  * (und APP_VERSION in js/app.js gleich setzen).
  */
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 const CACHE = 'msd-zeit-' + VERSION;
 const DATEIEN = [
   './',

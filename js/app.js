@@ -9,7 +9,7 @@
   const S = window.MSDSpeicher;
 
   /** Muss zur Konstante VERSION in sw.js passen. */
-  const APP_VERSION = '1.4.0';
+  const APP_VERSION = '1.4.1';
   const DATEI_FORMAT = 'msd-zeit-uebertragung';
 
   const STANDARD_TAETIGKEITEN = [

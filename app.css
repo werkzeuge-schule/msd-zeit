@@ -284,22 +284,16 @@ fieldset.feld legend { font-weight: 600; font-size: 16px; padding: 0; margin-bot
 .chip { position: relative; display: block; margin: 0; font-weight: 500; }
 .chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .chip > span {
-  display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; height: 100%;
-  min-height: 48px; padding: 8px 10px; line-height: 1.25; 
-  border: 1px solid #8e9c9a; border-radius: 10px; background: #fff; color: var(--text);
+  display: flex; align-items: center; box-sizing: border-box; width: 100%; height: 100%;
+  min-height: 48px; padding: 8px 12px; line-height: 1.25;
+  border: 2px solid #8e9c9a; border-radius: 10px; background: #fff; color: var(--text);
 }
-/* Kästchen ist immer da und hat immer dieselbe Größe */
-.chip > span::before {
-  content: ""; flex: 0 0 22px; height: 22px; box-sizing: border-box;
-  display: inline-flex; align-items: center; justify-content: center;
-  border: 2px solid #6f8a87; border-radius: 5px; background: #fff;
-  font-size: 16px; font-weight: 700; line-height: 1; color: var(--primaer);
-}
-.chip input:checked + span { background: var(--primaer); border-color: var(--primaer); color: #fff; }
-.chip input:checked + span::before { content: "✓"; border-color: #fff; }
+/* angetippt: ganz farbig; Rahmenbreite und Schrift bleiben gleich, damit sich nichts verschiebt */
+.chip input:checked + span { background: var(--primaer); border-color: var(--primaer-dunkel); color: #fff; }
+.chip:hover input:not(:checked) + span { background: var(--primaer-hell); }
 .chip input:focus-visible + span { outline: 3px solid #f0a92e; outline-offset: 2px; }
 .chip-neu {
-  min-height: 44px; padding: 8px 14px; border-radius: 22px; border: 1px dashed #6f8a87;
+  min-height: 44px; padding: 8px 14px; border-radius: 10px; border: 1px dashed #6f8a87;
   background: transparent; color: var(--primaer-dunkel); font: inherit; font-weight: 600; cursor: pointer;
 }
 

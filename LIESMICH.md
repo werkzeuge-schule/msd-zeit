@@ -46,8 +46,8 @@ Beratung, Vorbereitung und Material, Organisation, Sonstiges), darin alphabetisc
 Den Bereich einer Tätigkeit änderst du in den Einstellungen mit „Ändern“.
 
 ### Stoppuhr
-1. Schule wählen und eine oder mehrere Tätigkeiten antippen (angetippte sind dunkel
-   mit Häkchen), dann **Start** tippen.
+1. Schule wählen und eine oder mehrere Tätigkeiten antippen (angetippte Felder sind dunkelgrün
+   gefüllt), dann **Start** tippen.
 2. Während sie läuft, siehst du die vergangene Zeit, die Tätigkeit und die Startzeit.
    - **Pause / Weiter:** Pausen werden später abgezogen.
    - **Wechseln:** Neue Tätigkeit(en) (und ggf. Schule) wählen. Die laufende Tätigkeit
