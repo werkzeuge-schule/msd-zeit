@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>MSD-Zeiterfassung</title>
+  <meta name="description" content="Arbeitszeit im Mobilen Sonderpädagogischen Dienst erfassen – nur lokal im Gerät.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#f4f6f3">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="MSD-Zeit">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="kopf">
+    <h1 class="app-titel">MSD-Zeit</h1>
+    <nav class="tabs" aria-label="Bereiche">
+      <a href="#erfassen" data-tab="erfassen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M10 2h4"/></svg>
+        <span>Erfassen</span></a>
+      <a href="#woche" data-tab="woche">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+        <span>Woche</span></a>
+      <a href="#uebersicht" data-tab="uebersicht">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>
+        <span>Übersicht</span></a>
+      <a href="#bericht" data-tab="bericht">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg>
+        <span>Bericht</span></a>
+      <a href="#einstellungen" data-tab="einstellungen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        <span>Einstellungen</span></a>
+    </nav>
+  </header>
+
+  <div id="hinweise" class="hinweise" aria-live="polite"></div>
+
+  <main id="inhalt">
+    <noscript><p class="karte">Diese App braucht JavaScript.</p></noscript>
+
+    <!-- 1. Erfassen -->
+    <section id="ansicht-erfassen" class="ansicht" hidden>
+      <div id="erinnerung-sicherung"></div>
+      <div class="hinweis ok" id="hinweis-neu" hidden>
+        <p>Neu hier? Die Kurzanleitung erklärt in wenigen Minuten, wie du die App einrichtest.</p>
+        <a class="knopf klein" href="anleitung.html">Kurzanleitung</a>
+      </div>
+
+      <section class="karte stoppuhr" id="uhr" aria-labelledby="uhr-titel">
+        <h2 id="uhr-titel">Stoppuhr</h2>
+        <div id="uhr-bereit">
+          <label>Schule <select id="uhr-schule" data-auswahl="schule"></select></label>
+          <div class="neu-zeile" id="uhr-sneu" hidden></div>
+          <fieldset class="feld"><legend>Tätigkeiten <span class="hilfe">(eine oder mehrere)</span></legend>
+            <div class="chips" id="uhr-taet" data-auswahl="taetigkeiten" role="group"></div></fieldset>
+          <div class="neu-zeile" id="uhr-neu" hidden></div>
+          <button type="button" class="knopf gross primaer" id="uhr-start">Start</button>
+        </div>
+        <div id="uhr-laeuft" hidden>
+          <p class="uhr-taet" id="uhr-anz-taet"></p>
+          <p class="uhr-info" id="uhr-anz-info"></p>
+          <p class="uhr-zeit" id="uhr-anz-zeit" role="timer" aria-label="Vergangene Zeit">00:00:00</p>
+          <p class="uhr-status" id="uhr-anz-status" aria-live="polite"></p>
+          <div class="knopfreihe">
+            <button type="button" class="knopf" id="uhr-pause">Pause</button>
+            <button type="button" class="knopf" id="uhr-wechseln">Wechseln</button>
+          </div>
+          <button type="button" class="knopf gross primaer" id="uhr-ende">Ende</button>
+        </div>
+      </section>
+
+      <section class="karte" aria-labelledby="nach-titel">
+        <h2 id="nach-titel">Nachtragen</h2>
+        <form id="nachtragen" novalidate></form>
+      </section>
+
+      <section class="karte" aria-labelledby="heute-titel">
+        <h2 id="heute-titel">Heute</h2>
+        <ul class="liste" id="heute-liste"></ul>
+        <p class="summe">Tagessumme: <strong id="heute-summe">0,00 h</strong></p>
+      </section>
+    </section>
+
+    <!-- 2. Woche -->
+    <section id="ansicht-woche" class="ansicht" hidden>
+      <div class="karte wochenkopf">
+        <button type="button" class="knopf rund" id="woche-zurueck" aria-label="Vorherige Woche">‹</button>
+        <h2 id="woche-titel"></h2>
+        <button type="button" class="knopf rund" id="woche-vor" aria-label="Nächste Woche">›</button>
+      </div>
+      <p class="mitte"><button type="button" class="knopf klein" id="woche-heute">Aktuelle Woche</button></p>
+      <div id="woche-tage"></div>
+      <section class="karte" id="woche-summen" aria-label="Wochensummen"></section>
+    </section>
+
+    <!-- 3. Übersicht -->
+    <section id="ansicht-uebersicht" class="ansicht" hidden>
+      <section class="karte">
+        <h2>Übersicht Schuljahr</h2>
+        <label>Schule <select id="ueb-schule"></select></label>
+        <div id="ueb-tabelle"></div>
+      </section>
+    </section>
+
+    <!-- 4. Bericht -->
+    <section id="ansicht-bericht" class="ansicht" hidden>
+      <form class="karte" id="bericht-form" novalidate>
+        <h2>Bericht exportieren</h2>
+        <div id="ber-hinweise"></div>
+        <fieldset class="feld"><legend>Zeitraum</legend>
+          <div class="umschalter vier">
+            <label><input type="radio" name="ber-art" value="woche"><span>Woche</span></label>
+            <label><input type="radio" name="ber-art" value="monat" checked><span>Monat</span></label>
+            <label><input type="radio" name="ber-art" value="schuljahr"><span>Schuljahr</span></label>
+            <label><input type="radio" name="ber-art" value="frei"><span>Frei</span></label>
+          </div>
+        </fieldset>
+        <label id="ber-woche-feld" hidden>Woche <select id="ber-woche"></select></label>
+        <label id="ber-monat-feld">Monat <select id="ber-monat"></select></label>
+        <div id="ber-frei-feld" class="felder2" hidden>
+          <label>von <input type="date" id="ber-von"></label>
+          <label>bis <input type="date" id="ber-bis"></label>
+        </div>
+        <label>Schule <select id="ber-schule"></select></label>
+        <fieldset class="feld"><legend>Format</legend>
+          <div class="umschalter">
+            <label><input type="radio" name="ber-format" value="excel"><span>Excel</span></label>
+            <label><input type="radio" name="ber-format" value="word"><span>Word</span></label>
+            <label><input type="radio" name="ber-format" value="pdf" checked><span>PDF</span></label>
+          </div>
+        </fieldset>
+        <p class="leise" id="ber-vorschau" aria-live="polite"></p>
+        <p class="meldung" id="ber-meldung" role="alert" hidden></p>
+        <button type="submit" class="knopf gross primaer" id="ber-erstellen">Bericht erstellen</button>
+        <p class="leise">Am iPhone öffnet sich das Teilen-Menü (z. B. „In Dateien sichern“), am Laptop wird die Datei heruntergeladen.</p>
+      </form>
+    </section>
+
+    <!-- 5. Einstellungen -->
+    <section id="ansicht-einstellungen" class="ansicht" hidden></section>
+  </main>
+
+  <dialog id="dialog" aria-labelledby="dialog-titel">
+    <form method="dialog" id="dialog-form" novalidate>
+      <h2 id="dialog-titel"></h2>
+      <div id="dialog-inhalt"></div>
+      <div class="dialog-knoepfe" id="dialog-knoepfe"></div>
+    </form>
+  </dialog>
+
+  <script src="js/rechnen.js"></script>
+  <script src="js/speicher.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
