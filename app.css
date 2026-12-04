@@ -141,6 +141,26 @@ input:invalid, .fehlerhaft { border-color: var(--gefahr); }
 .umschalter input:focus-visible + span { outline: 3px solid #f0a92e; outline-offset: -3px; }
 
 .neu-zeile { display: flex; gap: 8px; align-items: flex-end; margin: -4px 0 12px; }
+.neu-zeile.mit-bereich { flex-wrap: wrap; }
+.neu-zeile.mit-bereich .neu-name-feld { flex: 1 1 100%; }
+.neu-zeile.mit-bereich .neu-bereich-feld { flex: 1 1 160px; }
+
+/* Erfassen: Auswahl Stoppuhr / Nachtragen */
+.erf-auswahl { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 16px; }
+.erf-auswahl[hidden] { display: none; }
+.erf-knopf {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 150px; padding: 16px 10px; border-radius: 14px; text-align: center; text-decoration: none;
+  background: #fff; color: var(--primaer-dunkel); border: 2px solid var(--primaer);
+}
+.erf-knopf.primaer { background: var(--primaer); color: #fff; }
+.erf-knopf:hover { background: var(--primaer-hell); }
+.erf-knopf.primaer:hover { background: var(--primaer-dunkel); }
+.erf-symbol { font-size: 40px; line-height: 1; }
+.erf-text { font-size: 22px; font-weight: 700; }
+.erf-info { font-size: 16px; font-weight: 500; }
+.erf-zurueck { margin: -6px 0 6px -8px; }
+.zeilen-liste li.zwischentitel { display: block; font-weight: 600; color: var(--leise); padding-top: 14px; border: 0; }
 .neu-zeile label { flex: 1; margin: 0; }
 
 details { margin-bottom: 12px; }
@@ -255,18 +275,34 @@ label.knopf { display: flex; margin-bottom: 0; font-weight: 600; }
 /* Tätigkeiten als Ankreuz-Knöpfe (mehrere wählbar) */
 fieldset.feld { border: 0; padding: 0; margin: 0 0 12px; min-width: 0; }
 fieldset.feld legend { font-weight: 600; font-size: 16px; padding: 0; margin-bottom: 6px; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.chip { position: relative; margin: 0; font-weight: 500; }
-.chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.chip span {
-  display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px;
-  border: 1px solid #8e9c9a; border-radius: 22px; background: #fff; color: var(--text);
+.chips { display: block; }
+.chip-gruppe { margin-bottom: 14px; }
+.chip-titel {
+  display: flex; align-items: center; gap: 8px; margin: 0 0 8px;
+  font-size: 16px; font-weight: 600; color: var(--leise);
 }
-.chip input:checked + span { background: var(--primaer); border-color: var(--primaer); color: #fff; }
-.chip input:checked + span::before { content: "✓\00a0"; }
+.chip-titel::after { content: ""; flex: 1; height: 1px; background: #d6dfdd; }
+/* feste Spalten: beim Antippen verschiebt sich nichts */
+.chip-raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 700px) { .chip-raster { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.chip { position: relative; display: block; margin: 0; font-weight: 500; }
+.chip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.chip > span {
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  box-sizing: border-box; width: 100%; height: 100%; min-height: 52px; padding: 8px 10px; line-height: 1.25;
+  border: 1px solid #7d8e8c; border-radius: 12px; background: #f6f9f8; color: var(--text);
+  box-shadow: 0 1px 2px rgba(20, 35, 38, 0.06);
+  transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+}
+/* angetippt: ganz farbig; Rahmen und Schrift bleiben gleich groß, damit sich nichts verschiebt */
+.chip input:checked + span {
+  background: var(--primaer); border-color: var(--primaer); color: #fff;
+  box-shadow: 0 2px 6px rgba(31, 106, 112, 0.35);
+}
+.chip:hover input:not(:checked) + span { background: var(--primaer-hell); }
 .chip input:focus-visible + span { outline: 3px solid #f0a92e; outline-offset: 2px; }
 .chip-neu {
-  min-height: 44px; padding: 8px 14px; border-radius: 22px; border: 1px dashed #6f8a87;
+  min-height: 48px; padding: 8px 14px; border-radius: 12px; border: 1px dashed #6f8a87;
   background: transparent; color: var(--primaer-dunkel); font: inherit; font-weight: 600; cursor: pointer;
 }
 
@@ -280,3 +316,28 @@ fieldset.feld legend { font-weight: 600; font-size: 16px; padding: 0; margin-bot
 #ueb-tab th small { display: block; font-weight: 400; color: var(--leise); font-size: 16px; }
 #ueb-tab th small.grund { color: #7a5200; }
 .knopf:disabled { opacity: 0.6; cursor: default; }
+
+/* Woche: leerer Tag öffnet „Nachtragen“ */
+.tag-leer-knopf {
+  display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px;
+  margin: 0; padding: 0; border: 0; background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer;
+}
+.tag-plus { color: var(--primaer); font-weight: 600; }
+.tag-mehr { margin-top: 4px; }
+
+/* Vorlagen und Vorschläge */
+.vorlagen-leiste { margin: 0 0 14px; padding: 10px 12px; border-radius: 10px; background: var(--primaer-hell); }
+.vorlagen-leiste[hidden] { display: none; }
+.vorlagen-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; }
+.vorlage-knopf { background: #fff; }
+.zeilen-liste .name small { display: block; color: var(--leise); font-size: 16px; }
+.liste.vorschlaege { margin: 6px 0; }
+.liste.vorschlaege[hidden] { display: none; }
+.vorschlag {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; margin-bottom: 6px;
+  border: 2px dashed var(--primaer); border-radius: 10px; background: #fff;
+}
+.vs-text { flex: 1 1 160px; font-weight: 600; }
+.vs-text small { display: block; font-weight: 500; color: var(--leise); font-size: 16px; }
+.vs-knoepfe { display: flex; gap: 6px; }
+.chip-text { min-width: 0; overflow-wrap: break-word; hyphens: manual; }

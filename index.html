@@ -51,9 +51,24 @@
         <a class="knopf klein" href="anleitung.html">Kurzanleitung</a>
       </div>
 
-      <section class="karte stoppuhr" id="uhr" aria-labelledby="uhr-titel">
+      <nav class="erf-auswahl" id="erf-auswahl" aria-label="Art der Erfassung" hidden>
+        <a class="erf-knopf primaer" href="#stoppuhr" id="erf-stoppuhr">
+          <span class="erf-symbol" aria-hidden="true">⏱</span>
+          <span class="erf-text">Stoppuhr</span>
+          <span class="erf-info" id="erf-uhr-info">Zeit mitlaufen lassen</span>
+        </a>
+        <a class="erf-knopf" href="#nachtragen" id="erf-nachtragen">
+          <span class="erf-symbol" aria-hidden="true">✎</span>
+          <span class="erf-text">Nachtragen</span>
+          <span class="erf-info">Zeit nachträglich eintragen</span>
+        </a>
+      </nav>
+
+      <section class="karte stoppuhr" id="uhr" aria-labelledby="uhr-titel" hidden>
+        <a class="knopf klein leise erf-zurueck" href="#erfassen" id="uhr-zurueck">← Zurück</a>
         <h2 id="uhr-titel">Stoppuhr</h2>
         <div id="uhr-bereit">
+          <div class="vorlagen-leiste" id="uhr-vorlagen" data-vorlagen="uhr" hidden></div>
           <label>Schule <select id="uhr-schule" data-auswahl="schule"></select></label>
           <div class="neu-zeile" id="uhr-sneu" hidden></div>
           <fieldset class="feld"><legend>Tätigkeiten <span class="hilfe">(eine oder mehrere)</span></legend>
@@ -74,13 +89,15 @@
         </div>
       </section>
 
-      <section class="karte" aria-labelledby="nach-titel">
+      <section class="karte" id="nach" aria-labelledby="nach-titel" hidden>
+        <a class="knopf klein leise erf-zurueck" href="#erfassen" id="nach-zurueck">← Zurück</a>
         <h2 id="nach-titel">Nachtragen</h2>
         <form id="nachtragen" novalidate></form>
       </section>
 
       <section class="karte" aria-labelledby="heute-titel">
         <h2 id="heute-titel">Heute</h2>
+        <ul class="liste vorschlaege" id="heute-vorschlaege" hidden></ul>
         <ul class="liste" id="heute-liste"></ul>
         <p class="summe">Tagessumme: <strong id="heute-summe">0,00 h</strong></p>
       </section>

@@ -48,7 +48,7 @@ async function neueSeite(groesse, zeit, opt) {
   page.on('pageerror', (e) => seitenFehler.push(e.message));
   if (zeit) await page.clock.install({ time: new Date(zeit) });
   await page.goto(URL_APP);
-  await page.waitForSelector('#uhr-start, #uhr-ende');
+  await page.waitForSelector('#erf-stoppuhr, #uhr-ende', { state: 'visible' });
   return { ctx, page };
 }
 
@@ -78,7 +78,7 @@ async function einstellungen(page, werte) {
   await page.waitForSelector('#toast >> text=Einstellungen gespeichert');
 }
 async function nachtragen(page, e) {
-  await page.goto(URL_APP + '#erfassen');
+  await page.goto(URL_APP + '#nachtragen');
   await page.selectOption('#nt-schule', e.schule === undefined ? SCHULE : e.schule);
   await waehleTaet(page, '#nt-taet', e.taet);
   await page.fill('#nt-datum', e.datum);
@@ -102,7 +102,7 @@ async function nachtragen(page, e) {
   await page.waitForFunction((n) => window.MSDApp.zustand.eintraege.length > n, vorher);
 }
 async function uhrStarten(page, taet) {
-  await page.goto(URL_APP + '#erfassen');
+  await page.goto(URL_APP + '#stoppuhr');
   await page.selectOption('#uhr-schule', SCHULE);
   await waehleTaet(page, '#uhr-taet', taet);
   await page.click('#uhr-start');
@@ -185,7 +185,7 @@ const FAELLE = {
   async 'Mehrere Tätigkeiten, eigene Tätigkeit, letzten Eintrag kopieren'(g) {
     const { ctx, page } = await neueSeite(g, '2026-03-02T15:00:00+01:00');
     await schuleAnlegen(page);
-    await page.goto(URL_APP + '#erfassen');
+    await page.goto(URL_APP + '#nachtragen');
     // eigene Tätigkeit anlegen: wird sofort angekreuzt und dauerhaft übernommen
     await page.click('#nt-taet .chip-neu');
     await page.fill('#nt-neu .neu-name', 'Netzwerktreffen');
@@ -204,13 +204,14 @@ const FAELLE = {
     // drei Tätigkeiten in einem Eintrag
     await nachtragen(page, { taet: ['Elterngespräch', 'Beratung Lehrkraft', 'Netzwerktreffen'], datum: '2026-03-02', von: '13:00', bis: '14:00', ustd: 6 });
     const [e] = await aktiveEintraege(page);
-    assert.deepStrictEqual(e.taetigkeiten, ['Elterngespräch', 'Beratung Lehrkraft', 'Netzwerktreffen']);
-    assert.ok((await page.textContent('#heute-liste')).includes('Elterngespräch, Beratung Lehrkraft, Netzwerktreffen (6. Std.)'));
+    // Reihenfolge wie in der Auswahl: nach Bereichen, darin alphabetisch
+    assert.deepStrictEqual(e.taetigkeiten, ['Beratung Lehrkraft', 'Elterngespräch', 'Netzwerktreffen']);
+    assert.ok((await page.textContent('#heute-liste')).includes('Beratung Lehrkraft, Elterngespräch, Netzwerktreffen (6. Std.)'));
     if (BILDER) await page.screenshot({ path: path.join(BILDER, 'mehrfach-' + g.name + '.png'), fullPage: true });
     // kopieren übernimmt alle Tätigkeiten
     await page.click('#nt-kopieren');
     assert.deepStrictEqual(await page.$$eval('#nt-taet input:checked', (l) => l.map((i) => i.value)),
-      ['Elterngespräch', 'Beratung Lehrkraft', 'Netzwerktreffen']);
+      ['Beratung Lehrkraft', 'Elterngespräch', 'Netzwerktreffen']);
     assert.strictEqual(await page.inputValue('#nt-von'), '13:00');
     assert.strictEqual(await page.inputValue('#nt-schule'), SCHULE);
     // bearbeiten: eine Tätigkeit abwählen
@@ -291,6 +292,204 @@ const FAELLE = {
     const z2 = await zustand(page);
     assert.strictEqual(z2.eintraege.find((e) => e.id === 'import-ef').taetigkeit, 'Einzelförderung');
     assert.strictEqual(z2.taetigkeiten.filter((t) => /Einzelförderung/.test(t.name) && !t.ausgeblendet).length, 1, 'nicht doppelt');
+    await ctx.close();
+  },
+
+  async 'Erfassen: Auswahl Stoppuhr/Nachtragen, Zurück, leerer Tag in der Woche'(g) {
+    const { ctx, page } = await neueSeite(g, '2026-03-04T15:00:00+01:00');
+    await schuleAnlegen(page);
+    await page.goto(URL_APP + '#erfassen');
+    await page.waitForSelector('#erf-stoppuhr', { state: 'visible' });
+    assert.ok(await page.isVisible('#erf-nachtragen'));
+    assert.ok(!(await page.isVisible('#uhr')) && !(await page.isVisible('#nach')), 'erst nach Auswahl');
+    assert.ok(await page.isVisible('#heute-liste'));
+    await page.click('#erf-nachtragen');
+    await page.waitForSelector('#nt-datum', { state: 'visible' });
+    assert.ok(!(await page.isVisible('#erf-auswahl')));
+    await page.click('#nach-zurueck');
+    await page.waitForSelector('#erf-auswahl', { state: 'visible' });
+    await page.click('#erf-stoppuhr');
+    await page.waitForSelector('#uhr-start', { state: 'visible' });
+    await page.goBack();
+    await page.waitForSelector('#erf-auswahl', { state: 'visible' });
+    // Woche: leerer Tag öffnet Nachtragen mit diesem Datum, „Zurück“ führt in die Woche
+    await page.goto(URL_APP + '#woche');
+    await page.click('[data-tag="2026-03-03"] .tag-leer-knopf');
+    await page.waitForSelector('#nt-datum', { state: 'visible' });
+    assert.strictEqual(await page.inputValue('#nt-datum'), '2026-03-03');
+    assert.ok((await page.textContent('#nach-zurueck')).includes('Woche'));
+    await waehleTaet(page, '#nt-taet', 'Diagnostik');
+    await page.fill('#nt-von', '08:00');
+    await page.fill('#nt-bis', '09:00');
+    await page.click('#nt-speichern');
+    await page.waitForFunction(() => window.MSDApp.zustand.eintraege.length === 1);
+    assert.strictEqual((await aktiveEintraege(page))[0].datum, '2026-03-03');
+    await page.click('#nach-zurueck');
+    await page.waitForSelector('[data-tag="2026-03-03"] .eintrag');
+    // Tag mit Einträgen: kleiner Knopf „+ Nachtragen an diesem Tag“
+    await page.click('[data-tag="2026-03-03"] .tag-mehr');
+    await page.waitForSelector('#nt-datum', { state: 'visible' });
+    assert.strictEqual(await page.inputValue('#nt-datum'), '2026-03-03');
+    // laufende Stoppuhr: „Erfassen“ öffnet gleich die Stoppuhr
+    await uhrStarten(page, 'Hospitation');
+    await page.goto(URL_APP + '#woche');
+    assert.strictEqual(await page.getAttribute('.tabs a[data-tab="erfassen"]', 'href'), '#stoppuhr');
+    await page.click('.tabs a[data-tab="erfassen"]');
+    await page.waitForSelector('#uhr-ende', { state: 'visible' });
+    await page.goto('about:blank');
+    await page.goto(URL_APP);
+    await page.waitForSelector('#uhr-ende', { state: 'visible' });
+    assert.ok(page.url().endsWith('#stoppuhr'), page.url());
+    await page.click('#uhr-zurueck');
+    await page.waitForSelector('#erf-auswahl', { state: 'visible' });
+    assert.ok((await page.textContent('#erf-uhr-info')).includes('läuft'));
+    if (BILDER) await page.screenshot({ path: path.join(BILDER, 'erfassen-' + g.name + '.png'), fullPage: true });
+    await ctx.close();
+  },
+
+  async 'Tätigkeiten nach Bereichen, ohne Verrutschen; Schule im Dialog; Nachfragen beim Löschen'(g) {
+    const { ctx, page } = await neueSeite(g, '2026-03-02T15:00:00+01:00');
+    await schuleAnlegen(page);
+    await page.goto(URL_APP + '#nachtragen');
+    await page.waitForSelector('#nt-taet .chip');
+    assert.deepStrictEqual(await page.$$eval('#nt-taet .chip-titel', (l) => l.map((x) => x.textContent)),
+      ['Mit Schüler:in', 'Gespräche und Beratung', 'Vorbereitung und Material', 'Organisation']);
+    assert.deepStrictEqual(await page.$$eval('#nt-taet .chip-gruppe:nth-of-type(1) input', (l) => l.map((x) => x.value)),
+      ['Diagnostik', 'Einzelförderung', 'Hospitation']);
+    // Antippen verschiebt nichts
+    // Lage relativ zur Liste (Scrollen beim Antippen zählt nicht)
+    const lage = () => page.$$eval('#nt-taet .chip', (l) => {
+      const o = document.querySelector('#nt-taet').getBoundingClientRect();
+      return l.map((c) => { const r = c.getBoundingClientRect(); return [r.x - o.x, r.y - o.y, r.width, r.height].map(Math.round).join(','); });
+    });
+    const vorher = await lage();
+    await page.check('#nt-taet input[value="Einzelförderung"]');
+    await page.check('#nt-taet input[value="Telefonat"]');
+    assert.deepStrictEqual(await lage(), vorher);
+    if (BILDER) await page.screenshot({ path: path.join(BILDER, 'taetigkeiten-' + g.name + '.png'), fullPage: true });
+    // Bearbeiten: kein Feld ist beim Öffnen markiert, Schule lässt sich direkt wählen
+    await nachtragen(page, { taet: 'Diagnostik', schule: '', datum: '2026-03-02', von: '08:00', bis: '09:00' });
+    await page.click('#heute-liste .eintrag');
+    await page.waitForSelector('#dialog[open]');
+    assert.strictEqual(await page.evaluate(() => document.activeElement.id), 'dialog-titel');
+    await page.selectOption('#be-schule', SCHULE);
+    await page.click('#be-speichern');
+    await page.waitForSelector('#dialog', { state: 'hidden' });
+    await page.waitForFunction((s) => window.MSDApp.zustand.eintraege[0].schule === s, SCHULE);
+    // Eintrag löschen: Nachfrage mit Erklärung
+    await page.click('#heute-liste .eintrag');
+    await page.waitForSelector('#dialog[open]');
+    await page.click('#be-loeschen');
+    assert.ok((await page.textContent('#be-meldung')).includes('wirklich gelöscht'));
+    assert.strictEqual((await aktiveEintraege(page)).length, 1, 'noch nicht gelöscht');
+    await page.click('#dialog >> text=Abbrechen');
+    // Einstellungen: Bereich ändern, Liste nach Bereichen
+    await page.goto(URL_APP + '#einstellungen');
+    assert.ok(!(await page.$('#taet-liste [data-ta="hoch"]')), 'keine Pfeile mehr');
+    await page.click('[data-taet="std-13"] [data-ta="aendern"]'); // Fahrt
+    await page.waitForSelector('#dialog[open]');
+    await page.selectOption('#td-bereich', 'sonstiges');
+    await page.click('#td-ok');
+    await page.waitForSelector('#dialog', { state: 'hidden' });
+    await page.waitForSelector('#taet-liste .zwischentitel >> text=Sonstiges');
+    await page.fill('#ta-neu', 'Netzwerktreffen');
+    await page.selectOption('#ta-bereich', 'gespraeche');
+    await page.click('#ta-hinzu');
+    await page.waitForSelector('#toast >> text=Tätigkeit hinzugefügt');
+    await page.goto(URL_APP + '#nachtragen');
+    assert.deepStrictEqual(await page.$$eval('#nt-taet .chip-gruppe:last-of-type input', (l) => l.map((x) => x.value)), ['Fahrt']);
+    assert.ok((await page.$$eval('#nt-taet .chip-gruppe:nth-of-type(2) input', (l) => l.map((x) => x.value))).includes('Netzwerktreffen'));
+    // Schule entfernen: erst nach Nachfrage
+    await page.goto(URL_APP + '#einstellungen');
+    await page.click('[data-sch-entfernen="0"]');
+    await page.waitForSelector('#dialog[open]');
+    await page.click('#sch-entfernen-abbrechen');
+    await page.waitForSelector('#dialog', { state: 'hidden' });
+    assert.ok((await page.textContent('#schulen-liste')).includes(SCHULE), 'bleibt nach Abbrechen');
+    await page.click('[data-sch-entfernen="0"]');
+    await page.click('#sch-entfernen-ok');
+    await page.waitForSelector('#toast >> text=Schule entfernt');
+    assert.ok(!(await page.textContent('#schulen-liste')).includes(SCHULE));
+    await ctx.close();
+  },
+
+  async 'Vorlagen: anlegen, übernehmen, Vorschlag am Wochentag, ausgefallen, löschen'(g) {
+    const { ctx, page } = await neueSeite(g, '2026-03-02T15:00:00+01:00'); // Montag
+    await schuleAnlegen(page);
+    await page.click('#vl-neu');
+    await page.waitForSelector('#dialog[open]');
+    await page.fill('#vd-name', 'MSD-Team');
+    await page.selectOption('#vd-schule', SCHULE);
+    await page.check('#vd-taet input[value="Teamsitzung/Konferenz"]');
+    await page.fill('#vd-von', '14:00');
+    await page.fill('#vd-bis', '15:30');
+    await page.selectOption('#vd-tag', '0');
+    await page.click('#vd-ok');
+    await page.waitForSelector('#toast >> text=Vorlage „MSD-Team“ gespeichert');
+    assert.ok((await page.textContent('#vorlagen-liste')).includes('jeden Montag · 14.00–15.30'));
+    // Vorschlag unter „Heute“, mit einem Tipp übernehmen
+    await page.goto(URL_APP + '#erfassen');
+    await page.waitForSelector('#heute-vorschlaege .vorschlag >> text=MSD-Team');
+    if (BILDER) await page.screenshot({ path: path.join(BILDER, 'vorschlag-' + g.name + '.png'), fullPage: true });
+    await page.click('#heute-vorschlaege [data-vs-ok]');
+    await page.waitForFunction(() => window.MSDApp.zustand.eintraege.length === 1);
+    const [e] = await aktiveEintraege(page);
+    assert.strictEqual(e.von, '14:00');
+    assert.strictEqual(e.dauer, 90);
+    assert.strictEqual(e.schule, SCHULE);
+    assert.deepStrictEqual(e.taetigkeiten, ['Teamsitzung/Konferenz']);
+    await page.waitForSelector('#heute-vorschlaege', { state: 'hidden' });
+    // Vorschlag erscheint auch in der Woche nicht mehr; an anderen Tagen nicht
+    await page.goto(URL_APP + '#woche');
+    assert.strictEqual(await page.$$eval('#woche-tage .vorschlag', (l) => l.length), 0);
+    // Eintrag löschen → Vorschlag wieder da → „Ausgefallen“ blendet ihn dauerhaft aus
+    await page.click('[data-tag="2026-03-02"] .eintrag');
+    await page.click('#be-loeschen');
+    await page.click('#be-loeschen');
+    await page.waitForSelector('[data-tag="2026-03-02"] .vorschlag');
+    await page.click('[data-tag="2026-03-02"] [data-vs-weg]');
+    await page.waitForSelector('#toast >> text=Vorschlag ausgeblendet');
+    await page.reload();
+    await page.waitForSelector('#woche-titel:has-text("KW")');
+    assert.strictEqual(await page.$$eval('#woche-tage .vorschlag', (l) => l.length), 0);
+    // Vorlage beim Nachtragen und bei der Stoppuhr
+    await page.goto(URL_APP + '#nachtragen');
+    await page.click('#nt-vorlagen [data-vorlage]');
+    assert.strictEqual(await page.inputValue('#nt-von'), '14:00');
+    assert.strictEqual(await page.inputValue('#nt-bis'), '15:30');
+    assert.strictEqual(await page.inputValue('#nt-schule'), SCHULE);
+    assert.ok(await page.isChecked('#nt-taet input[value="Teamsitzung/Konferenz"]'));
+    await page.fill('#nt-datum', '2026-02-23');
+    await page.click('#nt-speichern');
+    await page.waitForFunction(() => window.MSDApp.zustand.eintraege.filter((x) => !x.geloescht).length === 1);
+    await page.goto(URL_APP + '#stoppuhr');
+    await page.click('#uhr-vorlagen [data-vorlage]');
+    assert.ok(await page.isChecked('#uhr-taet input[value="Teamsitzung/Konferenz"]'));
+    assert.strictEqual(await page.inputValue('#uhr-schule'), SCHULE);
+    // „Als Vorlage speichern“ beim Bearbeiten
+    await page.goto(URL_APP + '#woche');
+    await nachtragen(page, { taet: ['Einzelförderung', 'Hospitation'], datum: '2026-03-02', von: '08:00', bis: '09:30' });
+    await page.click('#heute-liste .eintrag');
+    await page.waitForSelector('#dialog[open]');
+    await page.click('#be-vorlage');
+    await page.waitForSelector('#dialog[open] #vd-name');
+    assert.strictEqual(await page.inputValue('#vd-name'), 'Einzelförderung, Hospitation');
+    assert.strictEqual(await page.inputValue('#vd-von'), '08:00');
+    assert.strictEqual(await page.inputValue('#vd-tag'), '0');
+    await page.fill('#vd-name', 'Förderung Klasse 3');
+    await page.click('#vd-ok');
+    await page.waitForSelector('#toast >> text=Förderung Klasse 3');
+    const z = await zustand(page);
+    assert.strictEqual(z.einst.vorlagen.length, 2);
+    // Vorlage löschen nur nach Nachfrage; Übertragungsdatei enthält die Vorlagen
+    await page.goto(URL_APP + '#einstellungen');
+    const daten = await page.evaluate(() => window.MSDApp.uebertragungsDaten());
+    assert.strictEqual(daten.einstellungen.vorlagen.length, 2);
+    await page.click('#vorlagen-liste [data-vl="loeschen"]');
+    await page.waitForSelector('#dialog[open]');
+    await page.click('#vl-loeschen-ok');
+    await page.waitForSelector('#toast >> text=Vorlage gelöscht');
+    assert.strictEqual((await zustand(page)).einst.vorlagen.length, 1);
     await ctx.close();
   },
 
@@ -714,12 +913,12 @@ const FAELLE = {
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     await ctx.setOffline(true);
     await page.reload();
-    await page.waitForSelector('#uhr-start', { state: 'visible' });
+    await page.waitForSelector('#erf-stoppuhr', { state: 'visible' });
     assert.ok(await page.isVisible('#hinweis-neu'), 'Hinweis auf die Kurzanleitung bei leerer App');
     await page.goto(URL_APP + '#woche');
     await page.waitForSelector('#woche-titel:has-text("KW")');
     // Offline etwas erfassen
-    await page.goto(URL_APP + '#erfassen');
+    await page.goto(URL_APP + '#stoppuhr');
     await waehleTaet(page, '#uhr-taet', 'Fahrt');
     await page.click('#uhr-start');
     await page.waitForSelector('#uhr-ende', { state: 'visible' });

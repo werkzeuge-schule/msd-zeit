@@ -9,7 +9,7 @@
   const S = window.MSDSpeicher;
 
   /** Muss zur Konstante VERSION in sw.js passen. */
-  const APP_VERSION = '1.3.0';
+  const APP_VERSION = '1.4.1';
   const DATEI_FORMAT = 'msd-zeit-uebertragung';
 
   const STANDARD_TAETIGKEITEN = [
@@ -17,6 +17,24 @@
     'Diagnostik', 'Hospitation', 'Gespräch Schulleitung', 'Telefonat', 'Dienstliche E-Mails',
     'Bericht/Gutachten', 'Teamsitzung/Konferenz', 'Vor- und Nachbereitung', 'Fahrt', 'Ablage',
   ];
+  /** Bereiche, nach denen die Tätigkeiten in der Auswahl geordnet sind (in dieser Reihenfolge). */
+  const BEREICHE = [
+    ['schueler', 'Mit Schüler:in'],
+    ['gespraeche', 'Gespräche und Beratung'],
+    ['vorbereitung', 'Vorbereitung und Material'],
+    ['organisation', 'Organisation'],
+    ['sonstiges', 'Sonstiges'],
+  ];
+  /** Bereich für Tätigkeiten, denen noch kein Bereich zugeordnet ist (nach Name). */
+  const BEREICH_VON_NAME = {
+    'Einzelförderung': 'schueler', 'Hospitation': 'schueler', 'Diagnostik': 'schueler',
+    'Elterngespräch': 'gespraeche', 'Beratung Lehrkraft': 'gespraeche', 'Anleitung Schulbegleitung': 'gespraeche',
+    'Gespräch Schulleitung': 'gespraeche', 'Telefonat': 'gespraeche', 'Teamsitzung/Konferenz': 'gespraeche',
+    'Bericht/Gutachten': 'vorbereitung', 'Vor- und Nachbereitung': 'vorbereitung', 'Unterrichtsmaterial': 'vorbereitung',
+    'Förderplanung': 'vorbereitung',
+    'Dienstliche E-Mails': 'organisation', 'Fahrt': 'organisation', 'Ablage': 'organisation',
+    'Organisation': 'organisation', 'Recherche': 'organisation',
+  };
   /**
    * Umbenannte Standard-Tätigkeiten (alt → neu). Wird bei jedem Laden angewendet,
    * auch auf bestehende Einträge und eingelesene ältere Übertragungsdateien.
@@ -116,6 +134,11 @@
       dlg.oncancel = (ev) => { ev.preventDefault(); abschluss(null); };
       dlg.onclose = () => { if (!dlg.open) abschluss(null); }
       dlg.showModal();
+      // Nicht das erste Feld markieren lassen: Am iPhone öffnet sich eine schon markierte
+      // Auswahlliste (z. B. „Schule“) beim Antippen sonst oft nicht. Stattdessen die Überschrift.
+      const titelEl = $('#dialog-titel');
+      titelEl.tabIndex = -1;
+      titelEl.focus();
       if (opt.beimOeffnen) opt.beimOeffnen(dlg);
     });
   }
@@ -131,6 +154,7 @@
       schuljahrBeginn: j + '-08-01', schuljahrEnde: (j + 1) + '-07-31',
       schulen: [], urStunden: null, sollWocheStunden: 40,
       uebertragStunden: 0, stichtag: heute(),
+      vorlagen: [],
       geaendertAm: '',
     };
   }
@@ -152,6 +176,7 @@
       for (const t of zustand.taetigkeiten) aenderungen.push({ bereich: 'taetigkeiten', daten: t });
     }
     zustand.einst = einst ? Object.assign(standardEinst(), einst) : standardEinst();
+    if (!Array.isArray(zustand.einst.vorlagen)) zustand.einst.vorlagen = [];
     if (!einst) aenderungen.push({ bereich: 'werte', schluessel: 'einstellungen', daten: zustand.einst });
     zustand.uhr = uhr || null;
     if (zustand.uhr) zustand.uhr.taetigkeiten = R.taetigkeitenVon(zustand.uhr);
@@ -242,9 +267,22 @@
 
   /* ================= Auswahllisten ================= */
 
+  /** Bereich einer Tätigkeit: gespeicherter Bereich, sonst nach Name, sonst „Sonstiges“. */
+  function bereichVon(t) {
+    if (t.bereich && BEREICHE.some((b) => b[0] === t.bereich)) return t.bereich;
+    return Object.prototype.hasOwnProperty.call(BEREICH_VON_NAME, t.name) ? BEREICH_VON_NAME[t.name] : 'sonstiges';
+  }
+  const abc = (a, b) => a.localeCompare(b, 'de', { sensitivity: 'base' });
+  /** Sortiert nach Bereich, innerhalb des Bereichs alphabetisch. */
+  function nachBereich(liste) {
+    const pos = (t) => BEREICHE.findIndex((b) => b[0] === bereichVon(t));
+    return liste.slice().sort((a, b) => pos(a) - pos(b) || abc(a.name, b.name));
+  }
+  function bereichOptionen(wert) {
+    return BEREICHE.map(([id, titel]) => '<option value="' + id + '"' + (id === wert ? ' selected' : '') + '>' + esc(titel) + '</option>').join('');
+  }
   function sichtbareTaet() {
-    return zustand.taetigkeiten.filter((t) => !t.geloescht && !t.ausgeblendet)
-      .sort((a, b) => a.reihenfolge - b.reihenfolge);
+    return nachBereich(zustand.taetigkeiten.filter((t) => !t.geloescht && !t.ausgeblendet));
   }
   function alleSchulen() {
     const s = zustand.einst.schulen.slice();
@@ -266,10 +304,21 @@
   /** Tätigkeiten als Ankreuz-Knöpfe (mehrere wählbar) */
   function fuelleChips(box, gewaehlt) {
     gewaehlt = gewaehlt || [];
-    const namen = sichtbareTaet().map((t) => t.name);
-    for (const g of gewaehlt) if (!namen.includes(g)) namen.push(g);
-    box.innerHTML = namen.map((n) => '<label class="chip"><input type="checkbox" value="' + esc(n) + '"' +
-      (gewaehlt.includes(n) ? ' checked' : '') + '><span>' + esc(n) + '</span></label>').join('') +
+    const liste = sichtbareTaet().map((t) => ({ name: t.name, bereich: bereichVon(t) }));
+    for (const g of gewaehlt) {
+      // ausgeblendete oder alte Tätigkeiten eines Eintrags trotzdem zeigen
+      if (!liste.some((x) => x.name === g)) liste.push({ name: g, bereich: bereichVon({ name: g }) });
+    }
+    const chip = (n) => '<label class="chip"><input type="checkbox" value="' + esc(n) + '"' +
+      (gewaehlt.includes(n) ? ' checked' : '') + '><span><span class="chip-text">' +
+      esc(n).replace(/\//g, '/<wbr>').replace(/\b([A-ZÄÖÜ])-/g, '$1\u2011') + '</span></span></label>';
+    box.innerHTML = BEREICHE.map(([id, titel]) => {
+      const namen = liste.filter((x) => x.bereich === id).map((x) => x.name).sort(abc);
+      if (!namen.length) return '';
+      return '<div class="chip-gruppe" role="group" aria-label="' + esc(titel) + '">' +
+        '<p class="chip-titel" aria-hidden="true">' + esc(titel) + '</p>' +
+        '<div class="chip-raster">' + namen.map(chip).join('') + '</div></div>';
+    }).join('') +
       '<button type="button" class="chip-neu">+ Eigene Tätigkeit …</button>';
   }
   function leseChips(box) {
@@ -284,9 +333,11 @@
   /** Eingabezeile für einen neuen Namen zeigen. fertigMit(name) wird nach dem Hinzufügen aufgerufen. */
   function neuEingabe(behaelter, istSchule, zurueck, fertigMit) {
     behaelter.hidden = false;
+    behaelter.classList.toggle('mit-bereich', !istSchule);
     behaelter.innerHTML =
-      '<label>' + (istSchule ? 'Name der neuen Schule' : 'Name der neuen Tätigkeit') +
+      '<label class="neu-name-feld">' + (istSchule ? 'Name der neuen Schule' : 'Name der neuen Tätigkeit') +
       ' <input type="text" class="neu-name" autocomplete="off" maxlength="80"></label>' +
+      (istSchule ? '' : '<label class="neu-bereich-feld">Bereich <select class="neu-bereich">' + bereichOptionen('sonstiges') + '</select></label>') +
       '<button type="button" class="knopf neu-ok">Hinzufügen</button>' +
       '<button type="button" class="knopf leise neu-abbr" aria-label="Abbrechen">✕</button>';
     const eingabe = $('.neu-name', behaelter);
@@ -296,7 +347,7 @@
     const ok = async () => {
       const name = eingabe.value.trim().replace(/\s+/g, ' ');
       if (!name) { eingabe.focus(); return; }
-      const neuerName = istSchule ? await schuleHinzu(name) : await taetHinzu(name);
+      const neuerName = istSchule ? await schuleHinzu(name) : await taetHinzu(name, $('.neu-bereich', behaelter).value);
       if (!neuerName) return;
       alleAuswahlenAuffrischen();
       fertigMit(neuerName);
@@ -339,7 +390,7 @@
     if (ok) { renderSchulenListe(); alleAuswahlenAuffrischen(); }
     return ok ? name : null;
   }
-  async function taetHinzu(name) {
+  async function taetHinzu(name, bereich) {
     const vorhanden = zustand.taetigkeiten.find((t) => !t.geloescht && t.name.toLowerCase() === name.toLowerCase());
     if (vorhanden) {
       if (vorhanden.ausgeblendet) await taetSpeichern([Object.assign({}, vorhanden, { ausgeblendet: false })]);
@@ -347,7 +398,7 @@
       return vorhanden.name;
     }
     const max = zustand.taetigkeiten.reduce((m, t) => Math.max(m, t.reihenfolge || 0), 0);
-    const ok = await taetSpeichern([{ id: R.neueId(), name, reihenfolge: max + 10, ausgeblendet: false, geaendertAm: '' }]);
+    const ok = await taetSpeichern([{ id: R.neueId(), name, bereich: bereich || 'sonstiges', reihenfolge: max + 10, ausgeblendet: false, geaendertAm: '' }]);
     if (ok) { renderTaetListe(); alleAuswahlenAuffrischen(); }
     return ok ? name : null;
   }
@@ -363,7 +414,7 @@
   /* ================= Eintrags-Formular (Nachtragen und Bearbeiten) ================= */
 
   function formularHTML(p) {
-    return '' +
+    return (p === 'nt' ? '<div class="vorlagen-leiste" id="nt-vorlagen" data-vorlagen="nt" hidden></div>' : '') +
       '<label>Schule <select id="' + p + '-schule" data-auswahl="schule"></select></label>' +
       '<div class="neu-zeile" id="' + p + '-sneu" hidden></div>' +
       chipsHTML(p + '-taet') +
@@ -504,7 +555,8 @@
       ev.preventDefault();
       const d = formularLesen('nt');
       if (!d) return;
-      const e = neuerEintrag(Object.assign(d, { quelle: 'nachgetragen' }));
+      const e = neuerEintrag(Object.assign(d, { quelle: 'nachgetragen' }, zustand.ntVorlage ? { vorlage: zustand.ntVorlage } : {}));
+      zustand.ntVorlage = '';
       if (!(await eintraegeSpeichern([e]))) return;
       geraetSpeichern({ zuletztSchule: e.schule });
       toast('Gespeichert: ' + R.taetigkeitText(e) + ', ' + R.fmtStunden(e.dauer));
@@ -528,7 +580,7 @@
     const e = zustand.eintraege.find((x) => x.id === id);
     if (!e) return;
     const quelle = e.quelle === 'stoppuhr' ? 'Mit der Stoppuhr erfasst.' : 'Nachgetragen.';
-    await dialog({
+    const ergebnis = await dialog({
       titel: 'Eintrag bearbeiten',
       html: formularHTML('be') + '<p class="leise">' + quelle + '</p>',
       beimOeffnen: () => { formularBinden('be'); formularSetzen('be', e); },
@@ -550,6 +602,10 @@
             if (!knopf.dataset.scharf) {
               knopf.dataset.scharf = '1';
               knopf.textContent = 'Wirklich löschen?';
+              const m = $('#be-meldung');
+              m.textContent = 'Soll dieser Eintrag wirklich gelöscht werden? Zum Bestätigen noch einmal auf „Wirklich löschen?“ tippen.';
+              m.hidden = false;
+              knopf.focus();
               return false;
             }
             if (!(await eintraegeSpeichern([Object.assign({}, e, { geloescht: true })]))) return false;
@@ -557,10 +613,225 @@
             return true;
           },
         },
+        {
+          text: 'Als Vorlage speichern', art: 'leise', id: 'be-vorlage',
+          aktion: () => {
+            const taet = leseChips($('#be-taet'));
+            const mitZeit = formularArt('be') === 'vonbis';
+            return { alsVorlage: {
+              name: taet.join(', ').slice(0, 60),
+              schule: $('#be-schule').value === NEU ? '' : $('#be-schule').value,
+              taetigkeiten: taet,
+              von: mitZeit ? $('#be-von').value : '',
+              bis: mitZeit ? $('#be-bis').value : '',
+              wochentag: R.wochentag($('#be-datum').value || e.datum),
+            } };
+          },
+        },
         { text: 'Abbrechen', art: 'leise', wert: null },
       ],
     });
     renderAlles();
+    if (ergebnis && ergebnis.alsVorlage) await vorlageDialog(ergebnis.alsVorlage);
+  }
+
+  /* ================= Vorlagen für wiederkehrende Tätigkeiten ================= */
+
+  const WOCHENTAG_NAMEN = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+
+  function vorlagen() {
+    return Array.isArray(zustand.einst.vorlagen) ? zustand.einst.vorlagen : [];
+  }
+  function vorlagenSpeichern(liste) {
+    return einstSpeichern(Object.assign({}, zustand.einst, { vorlagen: liste }));
+  }
+  function vorlageZeit(v) {
+    return v.von && v.bis ? R.fmtZeit(v.von) + '–' + R.fmtZeit(v.bis) : '';
+  }
+  function vorlageText(v) {
+    return [
+      Number.isInteger(v.wochentag) ? 'jeden ' + WOCHENTAG_NAMEN[v.wochentag] : '',
+      vorlageZeit(v), v.schule, (v.taetigkeiten || []).join(', '),
+    ].filter(Boolean).join(' · ');
+  }
+
+  /** Knöpfe „Vorlage übernehmen“ über Nachtragen und Stoppuhr */
+  function renderVorlagenLeisten() {
+    const l = vorlagen();
+    for (const box of $$('[data-vorlagen]')) {
+      box.hidden = !l.length;
+      box.innerHTML = l.length ? '<p class="chip-titel">Vorlage übernehmen</p><div class="vorlagen-knoepfe">' +
+        l.map((v) => '<button type="button" class="knopf klein vorlage-knopf" data-vorlage="' + esc(v.id) + '">' +
+          esc(v.name) + '</button>').join('') + '</div>' : '';
+    }
+  }
+
+  /** Füllt Nachtragen (p = 'nt') oder Stoppuhr (p = 'uhr') mit einer Vorlage */
+  function vorlageAnwenden(p, v) {
+    fuelleAuswahl($('#' + p + '-schule'), v.schule || '');
+    fuelleChips($('#' + p + '-taet'), v.taetigkeiten || []);
+    if (p === 'nt') {
+      if (v.von && v.bis) {
+        formularArt('nt', 'vonbis');
+        $('#nt-von').value = v.von;
+        $('#nt-bis').value = v.bis;
+      }
+      zustand.ntVorlage = v.id;
+      toast('Vorlage „' + v.name + '“ übernommen – Datum prüfen und speichern.');
+    } else {
+      zustand.uhrVorlage = v.id;
+      toast('Vorlage „' + v.name + '“ übernommen – jetzt Start tippen.');
+    }
+  }
+
+  /** Offene Vorschläge an einem Tag: Vorlagen mit diesem Wochentag, noch nicht erledigt. */
+  function vorschlaegeFuer(datum) {
+    if (datum > heute()) return [];
+    const w = R.isoWoche(datum);
+    const a = R.ausnahmenMap(zustand.ausnahmen).get(R.wochenId(w.jahr, w.kw));
+    if (a && a.sollStunden === 0) return []; // Ferienwoche o. Ä.
+    const wt = R.wochentag(datum);
+    const amTag = R.aktive(zustand.eintraege).filter((e) => e.datum === datum);
+    return vorlagen().filter((v) => v.wochentag === wt && (v.ab || '') <= datum &&
+      !(v.ausgelassen || []).includes(datum) &&
+      !amTag.some((e) => e.vorlage === v.id || (v.von && e.von === v.von)));
+  }
+  function vorschlagZeilen(datum) {
+    return vorschlaegeFuer(datum).map((v) => '<li class="vorschlag">' +
+      '<span class="vs-text"><small>Vorschlag</small>' + esc([vorlageZeit(v), v.name].filter(Boolean).join(' ')) + '</span>' +
+      '<span class="vs-knoepfe">' +
+      '<button type="button" class="knopf klein primaer" data-vs-ok="' + esc(v.id) + '" data-datum="' + datum + '">Übernehmen</button>' +
+      '<button type="button" class="knopf klein leise" data-vs-weg="' + esc(v.id) + '" data-datum="' + datum + '"' +
+      ' aria-label="' + esc(v.name) + ' ist ausgefallen">Ausgefallen</button></span></li>').join('');
+  }
+
+  async function vorschlagUebernehmen(id, datum, ausWoche) {
+    const v = vorlagen().find((x) => x.id === id);
+    if (!v) return;
+    if (!(v.von && v.bis)) {
+      // ohne Uhrzeit: Nachtragen mit Vorlage öffnen
+      nachtragenAm(datum, ausWoche);
+      vorlageAnwenden('nt', v);
+      return;
+    }
+    const taet = (v.taetigkeiten || []).slice();
+    const e = neuerEintrag({
+      datum, von: v.von, bis: v.bis, dauer: R.dauerAusVonBis(v.von, v.bis, 0), schule: v.schule || '',
+      taetigkeiten: taet, taetigkeit: taet.join(', '), vorlage: v.id,
+    });
+    if (await eintraegeSpeichern([e])) {
+      toast('Übernommen: ' + v.name + ', ' + R.fmtStunden(e.dauer));
+      renderAlles();
+    }
+  }
+  async function vorschlagAusgefallen(id, datum) {
+    const liste = vorlagen().map((v) => (v.id !== id ? v
+      : Object.assign({}, v, { ausgelassen: (v.ausgelassen || []).concat(datum).slice(-200) })));
+    if (await vorlagenSpeichern(liste)) {
+      toast('Vorschlag ausgeblendet.');
+      renderAlles();
+    }
+  }
+
+  /** Dialog: Vorlage anlegen oder ändern (v = vorhandene Vorlage oder Vorbelegung) */
+  async function vorlageDialog(v) {
+    const neu = !v.id;
+    const tagOpt = '<option value="">– kein fester Tag –</option>' + WOCHENTAG_NAMEN.map((n, i) =>
+      '<option value="' + i + '"' + (v.wochentag === i ? ' selected' : '') + '>jeden ' + n + '</option>').join('');
+    const r = await dialog({
+      titel: neu ? 'Neue Vorlage' : 'Vorlage ändern',
+      html: '<label>Name der Vorlage <input type="text" id="vd-name" maxlength="60" autocomplete="off" value="' +
+          esc(v.name || '') + '" placeholder="z. B. MSD-Team"></label>' +
+        '<label>Schule <select id="vd-schule" data-auswahl="schule"></select></label>' +
+        '<div class="neu-zeile" id="vd-sneu" hidden></div>' +
+        chipsHTML('vd-taet') +
+        '<div class="neu-zeile" id="vd-neu" hidden></div>' +
+        '<div class="felder2"><label>von <span class="hilfe">(optional)</span><input type="time" id="vd-von" value="' + esc(v.von || '') + '"></label>' +
+        '<label>bis <input type="time" id="vd-bis" value="' + esc(v.bis || '') + '"></label></div>' +
+        '<label>Wochentag <span class="hilfe">(für Vorschläge)</span><select id="vd-tag">' + tagOpt + '</select></label>' +
+        '<p class="leise">Mit Wochentag erscheint an diesem Tag unter „Heute“ und in der Woche ein Vorschlag. ' +
+        'Ein Tipp auf „Übernehmen“ legt den Eintrag an.</p>' +
+        '<p class="meldung" id="vd-meldung" role="alert" hidden></p>',
+      beimOeffnen: () => {
+        fuelleAuswahl($('#vd-schule'), v.schule || '');
+        fuelleChips($('#vd-taet'), v.taetigkeiten || []);
+        bindeNeu($('#vd-schule'), $('#vd-sneu'));
+        bindeChipNeu($('#vd-taet'), $('#vd-neu'));
+      },
+      knoepfe: [
+        {
+          text: 'Speichern', art: 'primaer', id: 'vd-ok',
+          aktion: () => {
+            const fehler = (text, feld) => {
+              const m = $('#vd-meldung');
+              m.textContent = text;
+              m.hidden = false;
+              if (feld) $('#' + feld).focus();
+              return false;
+            };
+            const name = $('#vd-name').value.trim().replace(/\s+/g, ' ');
+            const taet = leseChips($('#vd-taet'));
+            const von = $('#vd-von').value, bis = $('#vd-bis').value;
+            if (!name) return fehler('Bitte einen Namen für die Vorlage eintragen.', 'vd-name');
+            if (!taet.length) return fehler('Bitte mindestens eine Tätigkeit wählen.');
+            if (!!von !== !!bis) return fehler('Bitte „von“ und „bis“ beide eintragen oder beide leer lassen.', von ? 'vd-bis' : 'vd-von');
+            if (von && bis <= von && bis !== '00:00') return fehler('„bis“ muss nach „von“ liegen.', 'vd-bis');
+            const tag = $('#vd-tag').value;
+            return {
+              name, taetigkeiten: taet, von, bis,
+              schule: $('#vd-schule').value === NEU ? '' : $('#vd-schule').value,
+              wochentag: tag === '' ? null : Number(tag),
+            };
+          },
+        },
+        { text: 'Abbrechen', art: 'leise', wert: null },
+      ],
+    });
+    if (!r) return;
+    const liste = vorlagen().slice();
+    const fertig = Object.assign({ id: R.neueId(), ab: R.montagVon(heute()), ausgelassen: [] }, v, r);
+    const i = liste.findIndex((x) => x.id === fertig.id);
+    if (i >= 0) liste[i] = fertig;
+    else liste.push(fertig);
+    if (await vorlagenSpeichern(liste)) {
+      toast(neu ? 'Vorlage „' + fertig.name + '“ gespeichert.' : 'Vorlage geändert.');
+      renderVorlagenListe();
+      renderAlles();
+    }
+  }
+
+  function renderVorlagenListe() {
+    const ul = $('#vorlagen-liste');
+    if (!ul) return;
+    const l = vorlagen();
+    ul.innerHTML = l.length ? l.map((v) => '<li data-vl-id="' + esc(v.id) + '">' +
+      '<span class="name">' + esc(v.name) + '<small>' + esc(vorlageText(v)) + '</small></span>' +
+      '<button type="button" class="knopf" data-vl="aendern" aria-label="Vorlage ' + esc(v.name) + ' ändern">Ändern</button>' +
+      '<button type="button" class="knopf gefahr" data-vl="loeschen" aria-label="Vorlage ' + esc(v.name) + ' löschen">Löschen</button></li>').join('')
+      : '<li class="leer">Noch keine Vorlagen.</li>';
+  }
+
+  async function vorlageAktion(ev) {
+    const knopf = ev.target.closest('[data-vl]');
+    if (!knopf) return;
+    const id = knopf.closest('[data-vl-id]').dataset.vlId;
+    const v = vorlagen().find((x) => x.id === id);
+    if (!v) return;
+    if (knopf.dataset.vl === 'aendern') { await vorlageDialog(v); return; }
+    const ja = await dialog({
+      titel: 'Vorlage löschen?',
+      html: '<p>Die Vorlage <strong>' + esc(v.name) + '</strong> wird gelöscht. Einträge, die du damit angelegt hast, bleiben erhalten.</p>',
+      knoepfe: [
+        { text: 'Löschen', art: 'gefahr', wert: true, id: 'vl-loeschen-ok' },
+        { text: 'Abbrechen', art: 'leise', wert: null },
+      ],
+    });
+    if (!ja) return;
+    if (await vorlagenSpeichern(vorlagen().filter((x) => x.id !== id))) {
+      toast('Vorlage gelöscht.');
+      renderVorlagenListe();
+      renderAlles();
+    }
   }
 
   function eintragZeile(e) {
@@ -591,7 +862,9 @@
       return;
     }
     const schule = $('#uhr-schule').value === NEU ? '' : $('#uhr-schule').value;
-    if (await uhrSpeichern({ schule, taetigkeiten: taet, taetigkeit: taet.join(', '), start: jetzt(), pausen: [], bestaetigtAm: 0 })) {
+    const vorlage = zustand.uhrVorlage || '';
+    zustand.uhrVorlage = '';
+    if (await uhrSpeichern({ schule, taetigkeiten: taet, taetigkeit: taet.join(', '), vorlage, start: jetzt(), pausen: [], bestaetigtAm: 0 })) {
       geraetSpeichern({ zuletztSchule: schule });
       renderUhr();
     }
@@ -608,7 +881,7 @@
   /** Beendet die Stoppuhr zum Zeitpunkt "ende" und speichert den Eintrag (in einer Transaktion). */
   async function uhrBeenden(ende, zusatz, folgeUhr) {
     const uhr = zustand.uhr;
-    const e = neuerEintrag(Object.assign(R.eintragAusUhr(uhr, ende), zusatz || {}));
+    const e = neuerEintrag(Object.assign(R.eintragAusUhr(uhr, ende), uhr.vorlage ? { vorlage: uhr.vorlage } : {}, zusatz || {}));
     const uhrAenderung = { bereich: 'werte', schluessel: 'stoppuhr', daten: folgeUhr || null };
     if (!(await eintraegeSpeichern([e], [uhrAenderung]))) return null;
     zustand.uhr = folgeUhr || null;
@@ -787,8 +1060,17 @@
   function uhrTick() {
     const uhr = zustand.uhr;
     const band = $('#hinweis-uhr');
-    if (!uhr) { band.hidden = true; return; }
+    // „Erfassen“ führt bei laufender Stoppuhr gleich zur Stoppuhr
+    const tab = $('.tabs a[data-tab="erfassen"]');
+    if (tab) tab.setAttribute('href', uhr ? '#stoppuhr' : '#erfassen');
+    const info = $('#erf-uhr-info');
+    if (!uhr) {
+      band.hidden = true;
+      if (info) info.textContent = 'Zeit mitlaufen lassen';
+      return;
+    }
     const text = R.fmtUhrzeitDauer(R.vergangenMs(uhr, jetzt()));
+    if (info) info.textContent = (R.istPausiert(uhr) ? 'Pause' : 'läuft') + ' · ' + text;
     const zeitEl = $('#uhr-anz-zeit');
     if (zeitEl.textContent !== text) zeitEl.textContent = text;
     band.hidden = zustand.ansicht === 'erfassen';
@@ -802,6 +1084,9 @@
     const d = heute();
     $('#heute-titel').textContent = 'Heute, ' + tagText(d, true);
     const liste = R.sortiereEintraege(R.aktive(zustand.eintraege).filter((e) => e.datum === d));
+    const vs = vorschlagZeilen(d);
+    $('#heute-vorschlaege').innerHTML = vs;
+    $('#heute-vorschlaege').hidden = !vs;
     $('#heute-liste').innerHTML = liste.length ? liste.map(eintragZeile).join('')
       : '<li class="leer">Noch keine Einträge heute.</li>';
     $('#heute-summe').textContent = R.fmtStunden(R.summe(liste));
@@ -839,15 +1124,25 @@
       const d = R.plusTage(z.montag, i);
       const liste = R.sortiereEintraege(aktiv.filter((e) => e.datum === d));
       const klasse = 'karte tag' + (liste.length ? '' : ' leer-tag') + (d === h ? ' heute' : '');
-      html += '<section class="' + klasse + '" data-tag="' + d + '" aria-label="' + tagText(d) + '">' +
-        '<div class="tag-kopf"><span>' + tagText(d) + '</span><span class="tag-summe">' +
-        (liste.length ? R.fmtStunden(R.summe(liste)) : '–') + '</span></div>';
+      html += '<section class="' + klasse + '" data-tag="' + d + '" aria-label="' + tagText(d) + '">';
+      if (!liste.length) {
+        // leerer Tag: Antippen öffnet „Nachtragen“ mit diesem Datum
+        const vs = vorschlagZeilen(d);
+        html += '<button type="button" class="tag-kopf tag-leer-knopf" data-nachtragen="' + d + '">' +
+          '<span>' + tagText(d) + '</span><span class="tag-plus">+ Nachtragen</span></button>' +
+          (vs ? '<ul class="liste vorschlaege">' + vs + '</ul>' : '') + '</section>';
+        continue;
+      }
+      html += '<div class="tag-kopf"><span>' + tagText(d) + '</span><span class="tag-summe">' +
+        R.fmtStunden(R.summe(liste)) + '</span></div>';
       if (liste.length) {
         const b = R.bloecke(liste);
         const teile = b.bloecke.map((x) => R.fmtZeit(x.von) + '–' + R.fmtUhr(x.bis));
         if (b.ohneZeit) teile.push('+ ' + R.fmtStunden(b.ohneZeit));
         html += '<p class="bloecke">' + teile.join(' · ') + '</p>' +
-          '<ul class="liste">' + liste.map(eintragZeile).join('') + '</ul>';
+          '<ul class="liste">' + liste.map(eintragZeile).join('') + '</ul>' +
+          (vorschlagZeilen(d) ? '<ul class="liste vorschlaege">' + vorschlagZeilen(d) + '</ul>' : '') +
+          '<button type="button" class="knopf klein leise tag-mehr" data-nachtragen="' + d + '">+ Nachtragen an diesem Tag</button>';
       }
       html += '</section>';
     }
@@ -1020,10 +1315,18 @@
       '<button type="button" class="knopf" id="sch-hinzu">Hinzufügen</button></div></section>' +
 
       '<section class="karte" aria-labelledby="ta-titel"><h2 id="ta-titel">Tätigkeiten</h2>' +
-      '<p class="leise">Ausgeblendete Tätigkeiten erscheinen nicht mehr in der Auswahl. Alte Einträge bleiben erhalten.</p>' +
+      '<p class="leise">Die Tätigkeiten stehen nach Bereichen geordnet, innerhalb eines Bereichs alphabetisch. ' +
+      'Mit „Ändern“ kannst du Name und Bereich ändern. Ausgeblendete Tätigkeiten erscheinen nicht mehr in der Auswahl. Alte Einträge bleiben erhalten.</p>' +
       '<ul class="zeilen-liste" id="taet-liste"></ul>' +
-      '<div class="neu-zeile"><label>Neue Tätigkeit <input type="text" id="ta-neu" maxlength="80"></label>' +
+      '<div class="neu-zeile mit-bereich"><label class="neu-name-feld">Neue Tätigkeit <input type="text" id="ta-neu" maxlength="80"></label>' +
+      '<label class="neu-bereich-feld">Bereich <select id="ta-bereich">' + bereichOptionen('sonstiges') + '</select></label>' +
       '<button type="button" class="knopf" id="ta-hinzu">Hinzufügen</button></div></section>' +
+
+      '<section class="karte" aria-labelledby="vl-titel"><h2 id="vl-titel">Vorlagen</h2>' +
+      '<p class="leise">Für regelmäßige Tätigkeiten (z. B. MSD-Team jeden Montag): Eine Vorlage füllt Schule, ' +
+      'Tätigkeiten und Uhrzeit mit einem Tipp aus. Mit Wochentag erscheint an diesem Tag ein Vorschlag.</p>' +
+      '<ul class="zeilen-liste" id="vorlagen-liste"></ul>' +
+      '<button type="button" class="knopf breit" id="vl-neu">+ Neue Vorlage</button></section>' +
 
       '<section class="karte" id="sicherung" aria-labelledby="si-titel"><h2 id="si-titel">Sicherung und Übertragung</h2>' +
       '<div id="sicherung-info"></div>' +
@@ -1055,7 +1358,7 @@
     const taNeu = async () => {
       const name = $('#ta-neu').value.trim().replace(/\s+/g, ' ');
       if (!name) return;
-      if (await taetHinzu(name)) { $('#ta-neu').value = ''; toast('Tätigkeit hinzugefügt.'); alleAuswahlenAuffrischen(); }
+      if (await taetHinzu(name, $('#ta-bereich').value)) { $('#ta-neu').value = ''; toast('Tätigkeit hinzugefügt.'); alleAuswahlenAuffrischen(); }
     };
     $('#ta-hinzu').addEventListener('click', taNeu);
     $('#ta-neu').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); taNeu(); } });
@@ -1067,6 +1370,7 @@
     });
     renderSchulenListe();
     renderTaetListe();
+    renderVorlagenListe();
     renderSicherung();
   }
 
@@ -1127,6 +1431,16 @@
       if (!name || name === schulen[i]) return;
       schulen[i] = name;
     } else {
+      const ja = await dialog({
+        titel: 'Schule entfernen?',
+        html: '<p><strong>' + esc(schulen[i]) + '</strong> wird aus der Auswahl entfernt. ' +
+          'Einträge mit dieser Schule bleiben erhalten.</p>',
+        knoepfe: [
+          { text: 'Entfernen', art: 'gefahr', wert: true, id: 'sch-entfernen-ok' },
+          { text: 'Abbrechen', art: 'leise', wert: null, id: 'sch-entfernen-abbrechen' },
+        ],
+      });
+      if (!ja) return;
       schulen.splice(i, 1);
     }
     if (await einstSpeichern(Object.assign({}, zustand.einst, { schulen }))) {
@@ -1137,48 +1451,68 @@
   }
 
   function taetSortiert() {
-    return zustand.taetigkeiten.filter((t) => !t.geloescht).sort((a, b) => a.reihenfolge - b.reihenfolge);
+    return nachBereich(zustand.taetigkeiten.filter((t) => !t.geloescht));
   }
   function renderTaetListe() {
     const ul = $('#taet-liste');
     if (!ul) return;
     const liste = taetSortiert();
-    ul.innerHTML = liste.map((t, i) => '<li class="' + (t.ausgeblendet ? 'ausgeblendet' : '') + '" data-taet="' + esc(t.id) + '">' +
-      '<span class="name">' + esc(t.name) + '</span>' +
-      '<button type="button" class="knopf" data-ta="hoch" aria-label="' + esc(t.name) + ' nach oben"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
-      '<button type="button" class="knopf" data-ta="runter" aria-label="' + esc(t.name) + ' nach unten"' + (i === liste.length - 1 ? ' disabled' : '') + '>↓</button>' +
-      '<button type="button" class="knopf" data-ta="umbenennen">Ändern</button>' +
-      '<button type="button" class="knopf" data-ta="sichtbar">' + (t.ausgeblendet ? 'Einblenden' : 'Ausblenden') + '</button></li>').join('');
+    ul.innerHTML = BEREICHE.map(([id, titel]) => {
+      const teil = liste.filter((t) => bereichVon(t) === id);
+      if (!teil.length) return '';
+      return '<li class="zwischentitel">' + esc(titel) + '</li>' + teil.map((t) =>
+        '<li class="' + (t.ausgeblendet ? 'ausgeblendet' : '') + '" data-taet="' + esc(t.id) + '">' +
+        '<span class="name">' + esc(t.name) + '</span>' +
+        '<button type="button" class="knopf" data-ta="aendern" aria-label="' + esc(t.name) + ' ändern">Ändern</button>' +
+        '<button type="button" class="knopf" data-ta="sichtbar">' + (t.ausgeblendet ? 'Einblenden' : 'Ausblenden') + '</button></li>').join('');
+    }).join('');
+  }
+
+  /** Dialog: Name und Bereich einer Tätigkeit ändern. Rückgabe { name, bereich } oder null. */
+  function taetDialog(t) {
+    return dialog({
+      titel: 'Tätigkeit ändern',
+      html: '<label>Name <input type="text" id="td-name" maxlength="80" value="' + esc(t.name) + '"></label>' +
+        '<label>Bereich <select id="td-bereich">' + bereichOptionen(bereichVon(t)) + '</select></label>' +
+        '<p class="meldung" id="td-meldung" role="alert" hidden></p>',
+      knoepfe: [
+        {
+          text: 'Speichern', art: 'primaer', id: 'td-ok',
+          aktion: () => {
+            const name = $('#td-name').value.trim().replace(/\s+/g, ' ');
+            const doppelt = zustand.taetigkeiten.some((x) => x.id !== t.id && !x.geloescht && x.name.toLowerCase() === name.toLowerCase());
+            if (!name || doppelt) {
+              $('#td-meldung').textContent = name ? 'Diese Tätigkeit gibt es schon.' : 'Bitte einen Namen eintragen.';
+              $('#td-meldung').hidden = false;
+              return false;
+            }
+            return { name, bereich: $('#td-bereich').value };
+          },
+        },
+        { text: 'Abbrechen', art: 'leise', wert: null },
+      ],
+    });
   }
 
   async function taetAktion(ev) {
     const knopf = ev.target.closest('[data-ta]');
     if (!knopf) return;
     const id = knopf.closest('[data-taet]').dataset.taet;
-    const liste = taetSortiert().map((t, i) => Object.assign({}, t, { reihenfolge: i * 10 }));
-    const i = liste.findIndex((t) => t.id === id);
-    const t = liste[i];
-    let geaendert = [];
+    const t = Object.assign({}, zustand.taetigkeiten.find((x) => x.id === id));
     const aktion = knopf.dataset.ta;
-    if (aktion === 'hoch' || aktion === 'runter') {
-      const j = aktion === 'hoch' ? i - 1 : i + 1;
-      if (j < 0 || j >= liste.length) return;
-      [liste[i].reihenfolge, liste[j].reihenfolge] = [liste[j].reihenfolge, liste[i].reihenfolge];
-      geaendert = liste; // Reihenfolge aller neu durchnummeriert
-    } else if (aktion === 'sichtbar') {
+    if (aktion === 'sichtbar') {
       t.ausgeblendet = !t.ausgeblendet;
-      geaendert = [t];
-    } else if (aktion === 'umbenennen') {
-      const name = await namenDialog('Tätigkeit umbenennen', t.name);
-      if (!name || name === t.name) return;
-      t.name = name;
-      geaendert = [t];
+    } else if (aktion === 'aendern') {
+      const r = await taetDialog(t);
+      if (!r || (r.name === t.name && r.bereich === bereichVon(t))) return;
+      t.name = r.name;
+      t.bereich = r.bereich;
     }
-    if (await taetSpeichern(geaendert)) {
+    if (await taetSpeichern([t])) {
       renderTaetListe();
       alleAuswahlenAuffrischen();
       const neuerKnopf = $('[data-taet="' + CSS.escape(id) + '"] [data-ta="' + aktion + '"]');
-      if (neuerKnopf && !neuerKnopf.disabled) neuerKnopf.focus();
+      if (neuerKnopf) neuerKnopf.focus();
     }
   }
 
@@ -1529,13 +1863,36 @@
   /* ================= Navigation ================= */
 
   const ANSICHTEN = ['erfassen', 'woche', 'uebersicht', 'bericht', 'einstellungen'];
+  /** Unterseiten von „Erfassen“ (eigene Adresse, damit „Zurück“ funktioniert) */
+  const ERFASSEN_UNTER = ['stoppuhr', 'nachtragen'];
 
   function zeigeAnsicht() {
-    let name = location.hash.replace('#', '');
+    let ziel = location.hash.replace('#', '');
+    if (!zustand.ersteAnsicht) {
+      // Beim Öffnen der App mit laufender Stoppuhr gleich die Stoppuhr zeigen
+      zustand.ersteAnsicht = true;
+      if ((ziel === '' || ziel === 'erfassen') && zustand.uhr) {
+        ziel = 'stoppuhr';
+        history.replaceState(null, '', '#stoppuhr');
+      }
+    }
+    let name = ERFASSEN_UNTER.includes(ziel) ? 'erfassen' : ziel;
     if (!ANSICHTEN.includes(name)) name = 'erfassen';
-    const wechsel = zustand.ansicht !== name;
+    const unter = name === 'erfassen' ? (ERFASSEN_UNTER.includes(ziel) ? ziel : 'auswahl') : null;
+    const wechsel = zustand.ansicht !== name || zustand.erfassenUnter !== unter;
     zustand.ansicht = name;
+    zustand.erfassenUnter = unter;
     for (const a of ANSICHTEN) $('#ansicht-' + a).hidden = a !== name;
+    if (unter === 'nachtragen' && wechsel) {
+      $('#nach-zurueck').setAttribute('href', zustand.nachtragenAusWoche ? '#woche' : '#erfassen');
+      $('#nach-zurueck').textContent = zustand.nachtragenAusWoche ? '← Zurück zur Woche' : '← Zurück';
+    }
+    zustand.nachtragenAusWoche = false;
+    if (name === 'erfassen') {
+      $('#erf-auswahl').hidden = unter !== 'auswahl';
+      $('#uhr').hidden = unter !== 'stoppuhr';
+      $('#nach').hidden = unter !== 'nachtragen';
+    }
     for (const l of $$('.tabs a')) {
       if (l.dataset.tab === name) l.setAttribute('aria-current', 'page');
       else l.removeAttribute('aria-current');
@@ -1549,6 +1906,7 @@
     if (!zustand.bereit) return;
     renderUhr();
     renderHeute();
+    renderVorlagenLeisten();
     renderErinnerung();
     if (zustand.ansicht === 'woche') renderWoche();
     if (zustand.ansicht === 'uebersicht') renderUebersicht();
@@ -1596,7 +1954,7 @@
     hinweise.innerHTML =
       '<div class="hinweis" id="hinweis-update" hidden></div>' +
       '<div class="hinweis laeuft" id="hinweis-uhr" hidden><p id="hinweis-uhr-text"></p>' +
-      '<a class="knopf klein" href="#erfassen">Zur Stoppuhr</a></div>' +
+      '<a class="knopf klein" href="#stoppuhr">Zur Stoppuhr</a></div>' +
       '<div class="hinweis toast" id="toast" hidden role="status"></div>';
 
     try {
@@ -1634,6 +1992,20 @@
       const e = ev.target.closest('.eintrag[data-id]');
       if (e) { bearbeiten(e.dataset.id); return; }
       if (ev.target.closest('#soll-aendern')) { sollAendern(); return; }
+      const nt = ev.target.closest('[data-nachtragen]');
+      if (nt) { nachtragenAm(nt.dataset.nachtragen); return; }
+      const vsOk = ev.target.closest('[data-vs-ok]');
+      if (vsOk) { vorschlagUebernehmen(vsOk.dataset.vsOk, vsOk.dataset.datum, zustand.ansicht === 'woche'); return; }
+      const vsWeg = ev.target.closest('[data-vs-weg]');
+      if (vsWeg) { vorschlagAusgefallen(vsWeg.dataset.vsWeg, vsWeg.dataset.datum); return; }
+      const vk = ev.target.closest('[data-vorlage]');
+      if (vk) {
+        const v = vorlagen().find((x) => x.id === vk.dataset.vorlage);
+        if (v) vorlageAnwenden(vk.closest('[data-vorlagen]').dataset.vorlagen, v);
+        return;
+      }
+      if (ev.target.closest('#vl-neu')) { vorlageDialog({}); return; }
+      if (ev.target.closest('#vorlagen-liste')) { vorlageAktion(ev); return; }
       const ziel = ev.target.closest('[data-ziel="sicherung"]');
       if (ziel) setTimeout(() => { const s = $('#sicherung'); if (s) s.scrollIntoView(); }, 50);
       if (ev.target.closest('#schulen-liste')) schuleAktion(ev);
@@ -1671,6 +2043,14 @@
     zeigeAnsicht();
     swAnmelden();
     nachfragePruefen();
+  }
+
+  /** Aus der Woche: „Nachtragen“ mit diesem Datum öffnen; „Zurück“ führt in die Woche. */
+  function nachtragenAm(datum, ausWoche) {
+    $('#nt-datum').value = datum;
+    $('#nt-meldung').hidden = true;
+    zustand.nachtragenAusWoche = ausWoche !== false;
+    location.hash = '#nachtragen';
   }
 
   function wocheBlaettern(tage) {
